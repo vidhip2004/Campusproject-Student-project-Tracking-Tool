@@ -222,10 +222,25 @@ public class AdminController {
                         (r1, r2) -> r1
                 ));
 
+        Map<String, Integer> studentIdByEnrollment = new java.util.HashMap<>();
+        for (var s : studentRepository.findAll()) {
+            if (s.getId() != null && s.getEnrollmentNo() != null && !s.getEnrollmentNo().isBlank()) {
+                studentIdByEnrollment.put(s.getEnrollmentNo().trim().toLowerCase(), s.getId());
+            }
+        }
+
         Map<Integer, SubmitProposal> proposalByStudent = new java.util.HashMap<>();
         for (SubmitProposal p : submitProposalRepository.findAll()) {
             if (p.getStudent() != null && p.getStudent().getId() != null) {
                 proposalByStudent.put(p.getStudent().getId(), p);
+            }
+            if (p.getMember2Enrollment() != null && !p.getMember2Enrollment().isBlank()) {
+                Integer m2Id = studentIdByEnrollment.get(p.getMember2Enrollment().trim().toLowerCase());
+                if (m2Id != null) proposalByStudent.putIfAbsent(m2Id, p);
+            }
+            if (p.getMember3Enrollment() != null && !p.getMember3Enrollment().isBlank()) {
+                Integer m3Id = studentIdByEnrollment.get(p.getMember3Enrollment().trim().toLowerCase());
+                if (m3Id != null) proposalByStudent.putIfAbsent(m3Id, p);
             }
         }
 
@@ -254,9 +269,23 @@ public class AdminController {
                     var ma = stId != null ? mentorByStudent.get(stId) : null;
                     var rev = reviewMap.get(wp.getProgressId());
 
-                    String effectiveStatus = rev != null && rev.getReviewStatus() != null && !rev.getReviewStatus().isBlank()
-                            ? rev.getReviewStatus()
-                            : (wp.getStatus() != null ? wp.getStatus() : "Submitted");
+                    String progressStatus = normalizeWeeklyReviewStatus(wp.getStatus());
+                    String reviewStatus = rev != null ? normalizeWeeklyReviewStatus(rev.getReviewStatus()) : null;
+                    String effectiveStatus;
+                    if (progressStatus != null) {
+                        if ("Submitted".equals(progressStatus)
+                                && reviewStatus != null
+                                && !"Submitted".equals(reviewStatus)
+                                && wp.getUpdatedAt() != null
+                                && rev.getReviewedAt() != null
+                                && !wp.getUpdatedAt().isAfter(rev.getReviewedAt())) {
+                            effectiveStatus = reviewStatus;
+                        } else {
+                            effectiveStatus = progressStatus;
+                        }
+                    } else {
+                        effectiveStatus = reviewStatus != null ? reviewStatus : "Submitted";
+                    }
 
                     String guide = (ma != null && ma.getMentor() != null && !ma.getMentor().isBlank())
                             ? ma.getMentor()
@@ -273,12 +302,13 @@ public class AdminController {
                     row.put("enrollmentNo", st != null && st.getEnrollmentNo() != null ? st.getEnrollmentNo() : "-");
                     row.put("department", st != null && st.getDepartment() != null ? st.getDepartment() : (ma != null && ma.getDepartment() != null ? ma.getDepartment() : "-"));
                     row.put("groupNumber", ma != null && ma.getGroupNumber() != null ? "GRP-" + ma.getGroupNumber() : (prop != null ? "PRJ-" + prop.getProposalId() : "-"));
+                    row.put("projectName", projectTitle);
                     row.put("projectTitle", projectTitle);
                     row.put("guideName", guide);
                     row.put("week", wp.getWeek());
                     row.put("progressTitle", wp.getProgressTitle());
                     row.put("workCompleted", wp.getWorkCompleted());
-                    row.put("status", wp.getStatus() != null ? wp.getStatus() : "Submitted");
+                    row.put("status", effectiveStatus);
                     row.put("reviewStatus", effectiveStatus);
                     row.put("percentage", wp.getPercentage() != null ? wp.getPercentage() : 0);
                     row.put("challenges", wp.getChallenges());
@@ -293,6 +323,23 @@ public class AdminController {
                 .collect(Collectors.toList());
 
         return ResponseEntity.ok(result);
+    }
+
+    private String normalizeWeeklyReviewStatus(String rawStatus) {
+        if (rawStatus == null || rawStatus.isBlank()) {
+            return null;
+        }
+        String trimmed = rawStatus.trim();
+        if ("Approved".equalsIgnoreCase(trimmed)) {
+            return "Approved";
+        }
+        if ("Needs Improvement".equalsIgnoreCase(trimmed) || "Changes Requested".equalsIgnoreCase(trimmed)) {
+            return "Needs Improvement";
+        }
+        if ("Submitted".equalsIgnoreCase(trimmed)) {
+            return "Submitted";
+        }
+        return null;
     }
 
     private int extractWeekNumber(String week) {

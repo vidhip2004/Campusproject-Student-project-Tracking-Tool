@@ -220,63 +220,100 @@
   color: #2563eb;
 }
 
+.status-badge.approved {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.status-badge.submitted {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.status-badge.not-submitted {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.status-badge.changes-requested,
+.status-badge.rejected {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
 /* ================================
    ACTION BUTTONS
 ================================ */
 
-.action-buttons {
+.student-management .action-buttons {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.action-buttons button {
+.student-management .action-buttons button {
   width: 36px;
   height: 36px;
+  min-width: 36px;
+  padding: 0;
+  margin: 0;
   border-radius: 7px;
-  background: white;
+  background: #ffffff;
   cursor: pointer;
   font-size: 15px;
-  display: flex;
+  line-height: 1;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: 0.2s ease;
+  flex-shrink: 0;
+  box-shadow: none;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
 }
 
 /* View */
 
-.view-btn {
+.student-management .action-buttons .view-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin: 0;
   border: 1px solid #2f80ed;
+  background: #ffffff;
   color: #2f80ed;
 }
 
-.view-btn:hover {
+.student-management .action-buttons .view-btn:hover {
   background: #2f80ed;
-  color: white;
+  color: #ffffff;
+  transform: translateY(-1px);
 }
 
 /* Edit */
 
-.edit-btn {
+.student-management .action-buttons .edit-btn {
   border: 1px solid #2f80ed;
+  background: #ffffff;
   color: #2f80ed;
 }
 
-.edit-btn:hover {
+.student-management .action-buttons .edit-btn:hover {
   background: #2f80ed;
-  color: white;
+  color: #ffffff;
+  transform: translateY(-1px);
 }
 
 /* Delete */
 
-.delete-btn {
+.student-management .action-buttons .delete-btn {
   border: 1px solid #ef4444;
+  background: #ffffff;
   color: #ef4444;
 }
 
-.delete-btn:hover {
+.student-management .action-buttons .delete-btn:hover {
   background: #ef4444;
-  color: white;
+  color: #ffffff;
+  transform: translateY(-1px);
 }
 
 /* No students */
@@ -530,12 +567,14 @@
     font-size: 22px;
   }
 
-  .action-buttons {
+  .student-management .action-buttons {
     gap: 5px;
   }
 
-  .action-buttons button {
+  .student-management .action-buttons button,
+  .student-management .action-buttons .view-btn {
     width: 32px;
     height: 32px;
+    min-width: 32px;
   }
 }

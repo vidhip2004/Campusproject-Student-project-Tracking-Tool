@@ -14,6 +14,8 @@ public interface FacultyNotificationRepository
 
     List<FacultyNotification> findByStudentIdOrderByCreatedAtDesc(Integer studentId);
 
+    List<FacultyNotification> findByStudentIdIsNullOrderByCreatedAtDesc();
+
     List<FacultyNotification> findByFacultyIdOrderByCreatedAtDesc(Long facultyId);
 
     long countByStudentIdAndIsReadFalse(Integer studentId);

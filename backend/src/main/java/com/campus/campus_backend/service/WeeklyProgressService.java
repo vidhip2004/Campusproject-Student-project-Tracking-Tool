@@ -42,6 +42,9 @@ public class WeeklyProgressService {
     @Autowired(required = false)
     private SubmitProposalRepository submitProposalRepository;
 
+    @Autowired(required = false)
+    private ProjectCompletionService projectCompletionService;
+
     // =====================================================
     // STUDENT - SUBMIT OR UPDATE WEEKLY PROGRESS
     // =====================================================
@@ -134,6 +137,16 @@ public class WeeklyProgressService {
         progress.setUpdatedAt(now);
 
         WeeklyProgress saved = weeklyProgressRepository.save(progress);
+
+        // Keep existing WeeklyReview status synchronized when student submits/resubmits
+        if (saved.getProgressId() != null) {
+            weeklyReviewRepository.findByProgressId(saved.getProgressId()).ifPresent(review -> {
+                if (!"Submitted".equalsIgnoreCase(review.getReviewStatus())) {
+                    review.setReviewStatus("Submitted");
+                    weeklyReviewRepository.save(review);
+                }
+            });
+        }
 
         // 10. Return response with review information
         return convertToResponse(saved);
@@ -285,6 +298,10 @@ public class WeeklyProgressService {
             weeklyReviewRepository.save(review);
         });
 
+        if ("Approved".equals(updatedStatus) && projectCompletionService != null) {
+            projectCompletionService.syncCompletionStatusForStudent(progress.getStudent());
+        }
+
         return convertToResponse(updated);
     }
 
@@ -311,7 +328,6 @@ public class WeeklyProgressService {
         response.setProjectTitle(resolvedProjectTitle);
         response.setProgressTitle(progress.getProgressTitle());
         response.setWorkCompleted(progress.getWorkCompleted());
-        response.setStatus(progress.getStatus());
         response.setPercentage(progress.getPercentage());
         response.setChallenges(progress.getChallenges());
         response.setNextPlan(progress.getNextPlan());
@@ -319,14 +335,53 @@ public class WeeklyProgressService {
         response.setSubmittedAt(progress.getSubmittedAt());
         response.setUpdatedAt(progress.getUpdatedAt());
 
-        if (progress.getProgressId() != null) {
-            weeklyReviewRepository.findByProgressId(progress.getProgressId()).ifPresent(review -> {
-                response.setFacultyFeedback(review.getFacultyFeedback());
-                response.setReviewedAt(review.getReviewedAt());
-                response.setReviewStatus(review.getReviewStatus() != null ? review.getReviewStatus() : progress.getStatus());
-            });
+        WeeklyReview review = progress.getProgressId() != null
+                ? weeklyReviewRepository.findByProgressId(progress.getProgressId()).orElse(null)
+                : null;
+        String effectiveStatus = resolveEffectiveStatus(progress, review);
+        response.setStatus(effectiveStatus);
+        response.setReviewStatus(effectiveStatus);
+        if (review != null) {
+            response.setFacultyFeedback(review.getFacultyFeedback());
+            response.setReviewedAt(review.getReviewedAt());
         }
 
         return response;
+    }
+
+    private String normalizeCanonicalStatus(String rawStatus) {
+        if (rawStatus == null || rawStatus.trim().isEmpty()) {
+            return null;
+        }
+        String s = rawStatus.trim();
+        if ("Approved".equalsIgnoreCase(s)) {
+            return "Approved";
+        }
+        if ("Needs Improvement".equalsIgnoreCase(s) || "Changes Requested".equalsIgnoreCase(s)) {
+            return "Needs Improvement";
+        }
+        if ("Submitted".equalsIgnoreCase(s)) {
+            return "Submitted";
+        }
+        return null;
+    }
+
+    private String resolveEffectiveStatus(WeeklyProgress progress, WeeklyReview review) {
+        String progressStatus = normalizeCanonicalStatus(progress.getStatus());
+        String reviewStatus = review != null ? normalizeCanonicalStatus(review.getReviewStatus()) : null;
+
+        if (progressStatus == null) {
+            return reviewStatus != null ? reviewStatus : "Submitted";
+        }
+        if ("Submitted".equals(progressStatus)
+                && review != null
+                && reviewStatus != null
+                && !"Submitted".equals(reviewStatus)
+                && progress.getUpdatedAt() != null
+                && review.getReviewedAt() != null
+                && !progress.getUpdatedAt().isAfter(review.getReviewedAt())) {
+            return reviewStatus;
+        }
+        return progressStatus;
     }
 }

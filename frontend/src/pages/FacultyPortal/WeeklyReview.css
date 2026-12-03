@@ -110,7 +110,7 @@
 .weekly-review-table {
     width: 100%;
     border-collapse: collapse;
-    min-width: 720px;
+    min-width: 840px;
 }
 
 .weekly-review-table thead {
@@ -163,6 +163,14 @@
     color: #475569;
     font-weight: 500;
     white-space: nowrap;
+}
+
+.weekly-status-cell {
+    white-space: nowrap;
+}
+
+.weekly-status-badge {
+    vertical-align: middle;
 }
 
 .weekly-review-table .view-btn {

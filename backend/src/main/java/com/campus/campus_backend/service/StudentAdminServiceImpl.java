@@ -10,6 +10,7 @@ import com.campus.campus_backend.repository.SubmitProposalRepository;
 
 import jakarta.transaction.Transactional;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -21,15 +22,27 @@ public class StudentAdminServiceImpl implements StudentAdminService {
     private final StudentRepository studentRepository;
     private final SubmitProposalRepository submitProposalRepository;
     private final MentorAssignmentRepository mentorAssignmentRepository;
+    private final ProjectCompletionService projectCompletionService;
+
+    @Autowired
+    public StudentAdminServiceImpl(
+            StudentRepository studentRepository,
+            SubmitProposalRepository submitProposalRepository,
+            MentorAssignmentRepository mentorAssignmentRepository,
+            ProjectCompletionService projectCompletionService
+    ) {
+        this.studentRepository = studentRepository;
+        this.submitProposalRepository = submitProposalRepository;
+        this.mentorAssignmentRepository = mentorAssignmentRepository;
+        this.projectCompletionService = projectCompletionService;
+    }
 
     public StudentAdminServiceImpl(
             StudentRepository studentRepository,
             SubmitProposalRepository submitProposalRepository,
             MentorAssignmentRepository mentorAssignmentRepository
     ) {
-        this.studentRepository = studentRepository;
-        this.submitProposalRepository = submitProposalRepository;
-        this.mentorAssignmentRepository = mentorAssignmentRepository;
+        this(studentRepository, submitProposalRepository, mentorAssignmentRepository, null);
     }
 
     // =========================================================
@@ -122,6 +135,13 @@ public class StudentAdminServiceImpl implements StudentAdminService {
 
             if (!status.isEmpty()) {
                 proposal.setStatus(status);
+                List<MentorAssignment> assignments = mentorAssignmentRepository.findByStudent_Id(student.getId());
+                if (assignments != null) {
+                    for (MentorAssignment assignment : assignments) {
+                        assignment.setStatus(status);
+                        mentorAssignmentRepository.save(assignment);
+                    }
+                }
             }
         }
 
@@ -206,7 +226,7 @@ public class StudentAdminServiceImpl implements StudentAdminService {
                 .filter(student -> {
 
                     SubmitProposal proposal =
-                            getProposal(student.getId());
+                            getProposalForStudent(student);
 
                     // -------------------------------------------------
                     // SEARCH
@@ -270,7 +290,7 @@ public class StudentAdminServiceImpl implements StudentAdminService {
                     if (!statusText.isEmpty()) {
 
                         String studentStatus =
-                                getStatus(proposal);
+                                resolveEffectiveStatus(student, proposal);
 
                         statusMatch =
                                 studentStatus
@@ -303,6 +323,30 @@ public class StudentAdminServiceImpl implements StudentAdminService {
                 .orElse(null);
     }
 
+    private SubmitProposal getProposalForStudent(
+            Student student
+    ) {
+        if (student == null || student.getId() == null) {
+            return null;
+        }
+
+        SubmitProposal ownProposal = getProposal(student.getId());
+        if (ownProposal != null) {
+            return ownProposal;
+        }
+
+        String enrollment = student.getEnrollmentNo();
+        if (enrollment != null && !enrollment.trim().isEmpty()) {
+            String trimmed = enrollment.trim();
+            return submitProposalRepository.findFirstByMember2EnrollmentOrderByProposalIdDesc(trimmed)
+                    .orElseGet(() -> submitProposalRepository
+                            .findFirstByMember3EnrollmentOrderByProposalIdDesc(trimmed)
+                            .orElse(null));
+        }
+
+        return null;
+    }
+
     // =========================================================
     // GET STATUS
     // =========================================================
@@ -322,6 +366,16 @@ public class StudentAdminServiceImpl implements StudentAdminService {
         }
 
         return proposal.getStatus();
+    }
+
+    private String resolveEffectiveStatus(
+            Student student,
+            SubmitProposal proposal
+    ) {
+        if (projectCompletionService != null) {
+            return projectCompletionService.resolveStudentProjectStatus(student, proposal);
+        }
+        return getStatus(proposal);
     }
 
     // =========================================================
@@ -351,11 +405,11 @@ public class StudentAdminServiceImpl implements StudentAdminService {
         }
 
         SubmitProposal proposal =
-                getProposal(student.getId());
+                getProposalForStudent(student);
 
         String project = "-";
         String faculty = "-";
-        String status = "Not Submitted";
+        String status = resolveEffectiveStatus(student, proposal);
 
         if (proposal != null) {
 
@@ -370,12 +424,19 @@ public class StudentAdminServiceImpl implements StudentAdminService {
                             .findFirst()
                             .orElse(null);
 
+            if (assignment == null && proposal.getStudent() != null && proposal.getStudent().getId() != null) {
+                assignment = mentorAssignmentRepository.findByStudent_Id(proposal.getStudent().getId())
+                        .stream()
+                        .findFirst()
+                        .orElse(null);
+            }
+
             faculty =
                     (assignment != null && assignment.getMentor() != null)
                             ? assignment.getMentor()
-                            : "Not Assigned";
-
-            status = getStatus(proposal);
+                            : (proposal.getGuideName() != null && !proposal.getGuideName().trim().isEmpty()
+                                    ? proposal.getGuideName()
+                                    : "Not Assigned");
         }
 
         return new StudentDTO(

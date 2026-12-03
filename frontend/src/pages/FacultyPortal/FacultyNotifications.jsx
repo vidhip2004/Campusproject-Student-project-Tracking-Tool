@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import "./FacultyNotifications.css";
 
 function FacultyNotifications() {
@@ -16,73 +16,97 @@ function FacultyNotifications() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const getFacultyInfo = () => {
-    const stored = JSON.parse(localStorage.getItem("faculty")) || JSON.parse(localStorage.getItem("user")) || {};
+  const getFacultyInfo = useCallback(() => {
+    const stored =
+      JSON.parse(localStorage.getItem("faculty")) ||
+      JSON.parse(localStorage.getItem("user")) ||
+      {};
     return {
       facultyId: stored.facultyId || stored.id || localStorage.getItem("facultyId") || "",
-      facultyName: stored.facultyName || stored.name || localStorage.getItem("facultyName") || "Faculty"
+      facultyName: stored.facultyName || stored.name || localStorage.getItem("facultyName") || "",
     };
-  };
+  }, []);
 
   // ==========================================
   // FETCH ASSIGNED STUDENTS & NOTIFICATIONS
   // ==========================================
 
-  const loadData = async () => {
-    setLoading(true);
-    setError("");
-
+  const loadNotificationData = useCallback(async () => {
     const { facultyId, facultyName } = getFacultyInfo();
 
-    try {
-      // 1. Fetch Assigned Students
-      const studentParams = new URLSearchParams();
-      if (facultyId) studentParams.append("facultyId", facultyId);
-      if (facultyName) studentParams.append("facultyName", facultyName);
+    const params = new URLSearchParams();
+    if (facultyId) params.append("facultyId", facultyId);
+    if (facultyName) params.append("facultyName", facultyName);
+    const queryString = params.toString();
 
-      try {
-        const studentRes = await fetch(`http://localhost:8081/api/faculty-assigned-students?${studentParams.toString()}`);
-        if (studentRes.ok) {
-          const studentsData = await studentRes.json();
-          if (Array.isArray(studentsData)) {
-            setAssignedStudents(studentsData);
-          }
-        }
-      } catch (e) {
-        console.warn("Could not fetch assigned students:", e);
-      }
+    const [studentRes, notifRes] = await Promise.all([
+      fetch(`http://localhost:8081/api/faculty-assigned-students?${queryString}`),
+      fetch(`http://localhost:8081/api/notifications/faculty?${queryString}`),
+    ]);
 
-      // 2. Fetch Sent Notifications
-      const notifParams = new URLSearchParams();
-      if (facultyId) notifParams.append("facultyId", facultyId);
-      if (facultyName) notifParams.append("facultyName", facultyName);
+    const studentsData = studentRes.ok ? await studentRes.json() : [];
+    const notifData = notifRes.ok ? await notifRes.json() : [];
 
-      const notifRes = await fetch(`http://localhost:8081/api/notifications/faculty?${notifParams.toString()}`);
-      if (notifRes.ok) {
-        const notifData = await notifRes.json();
-        setNotifications(Array.isArray(notifData) ? notifData : []);
-      }
-    } catch (err) {
-      console.error("Error loading notification page data:", err);
-      setError("Unable to load notifications. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  };
+    return {
+      students: Array.isArray(studentsData) ? studentsData : [],
+      notifications: Array.isArray(notifData) ? notifData : [],
+    };
+  }, [getFacultyInfo]);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    let active = true;
+
+    loadNotificationData()
+      .then((data) => {
+        if (!active) return;
+        setError("");
+        setAssignedStudents(data.students);
+        setNotifications(data.notifications);
+      })
+      .catch((err) => {
+        if (!active) return;
+        console.error("Error loading notification page data:", err);
+        setError("Unable to load notifications. Please try again.");
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadNotificationData]);
 
   // ==========================================
   // SEND NOTIFICATION
   // ==========================================
+
+  const getRecipientLabel = (item) => {
+    if (!item) return "All Assigned Students";
+    if (item.targetScope === "ALL_ASSIGNED" || !item.studentId) {
+      return item.recipientCount
+        ? `All Assigned Students (${item.recipientCount})`
+        : item.studentName || "All Assigned Students";
+    }
+    const st = assignedStudents.find((s) => Number(s.id) === Number(item.studentId));
+    if (st) {
+      return `${st.name} (${st.enrollment || st.department})`;
+    }
+    return item.studentName || `Student #${item.studentId}`;
+  };
 
   const handleSendNotification = async (e) => {
     e.preventDefault();
 
     setError("");
     setSuccess("");
+
+    if (assignedStudents.length === 0) {
+      setError("No students are assigned to you. Notifications can only be sent to your assigned students.");
+      return;
+    }
 
     if (!title.trim()) {
       setError("Please enter a notification title.");
@@ -94,57 +118,55 @@ function FacultyNotifications() {
       return;
     }
 
+    const isAllAssigned = selectedStudentId === "all";
+    if (!isAllAssigned) {
+      const targetExists = assignedStudents.some(
+        (st) => Number(st.id) === Number(selectedStudentId)
+      );
+      if (!targetExists) {
+        setError("Please select a valid student assigned to you.");
+        return;
+      }
+    }
+
     const { facultyId, facultyName } = getFacultyInfo();
+    const queryParams = new URLSearchParams();
+    if (facultyId) queryParams.append("facultyId", facultyId);
+    if (facultyName) queryParams.append("facultyName", facultyName);
 
     setSending(true);
 
     try {
-      if (selectedStudentId === "all") {
-        // Send broadcast announcement (visible to all students)
-        const response = await fetch("http://localhost:8081/api/notifications", {
+      const response = await fetch(
+        `http://localhost:8081/api/notifications?${queryParams.toString()}`,
+        {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             title: title.trim(),
             message: message.trim(),
             type: notificationType,
-            studentId: null, // Broadcast to all students
+            studentId: isAllAssigned ? null : Number(selectedStudentId),
+            targetScope: isAllAssigned ? "ALL_ASSIGNED" : "STUDENT",
             facultyId: facultyId ? Number(facultyId) : null,
-            senderName: facultyName,
+            facultyName: facultyName || null,
           }),
-        });
-
-        if (!response.ok) {
-          const errData = await response.json().catch(() => ({}));
-          throw new Error(errData.message || "Failed to send broadcast notification");
         }
+      );
 
-        const newNotification = await response.json();
-        setNotifications((prev) => [newNotification, ...prev]);
-        setSuccess("Broadcast notification sent successfully to all students!");
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.message || "Failed to send notification");
+      }
+
+      const newNotification = await response.json();
+      setNotifications((prev) => [newNotification, ...prev]);
+
+      if (isAllAssigned) {
+        const count = newNotification.recipientCount || assignedStudents.length;
+        setSuccess(`Notification sent successfully to all ${count} assigned student${count === 1 ? "" : "s"}!`);
       } else {
-        // Send to single student
-        const response = await fetch("http://localhost:8081/api/notifications", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: title.trim(),
-            message: message.trim(),
-            type: notificationType,
-            studentId: Number(selectedStudentId),
-            facultyId: facultyId ? Number(facultyId) : null,
-            senderName: facultyName,
-          }),
-        });
-
-        if (!response.ok) {
-          const errData = await response.json().catch(() => ({}));
-          throw new Error(errData.message || "Failed to send notification");
-        }
-
-        const newNotification = await response.json();
-        setNotifications((prev) => [newNotification, ...prev]);
-        setSuccess("Notification sent successfully!");
+        setSuccess(`Notification sent successfully to ${getRecipientLabel(newNotification)}!`);
       }
 
       // Clear form
@@ -156,13 +178,6 @@ function FacultyNotifications() {
     } finally {
       setSending(false);
     }
-  };
-
-  // Helper to get student name for sent notification
-  const getStudentLabel = (studentId) => {
-    if (!studentId) return "All Students";
-    const st = assignedStudents.find((s) => s.id === studentId);
-    return st ? `${st.name} (${st.enrollment || st.department})` : `Student #${studentId}`;
   };
 
   return (
@@ -209,9 +224,14 @@ function FacultyNotifications() {
                 id="target-student"
                 value={selectedStudentId}
                 onChange={(e) => setSelectedStudentId(e.target.value)}
+                disabled={assignedStudents.length === 0}
                 style={{ width: "100%", padding: "10px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", outline: "none", fontSize: "14px" }}
               >
-                <option value="all">📢 All Students (Broadcast Announcement)</option>
+                <option value="all">
+                  {assignedStudents.length > 0
+                    ? `📢 All Assigned Students (${assignedStudents.length})`
+                    : "📢 All Assigned Students (0 assigned)"}
+                </option>
                 {assignedStudents.map((st) => (
                   <option key={st.id} value={st.id}>
                     {st.name} ({st.enrollment || st.department})
@@ -271,10 +291,16 @@ function FacultyNotifications() {
             />
           </div>
 
+          {!loading && assignedStudents.length === 0 && (
+            <div style={{ padding: "10px 14px", background: "#fef3c7", color: "#92400e", borderRadius: "8px", marginBottom: "15px", fontSize: "13.5px", fontWeight: "500" }}>
+              No students are currently assigned to you. Only students assigned to you can receive your notifications.
+            </div>
+          )}
+
           {/* Send Button */}
           <button
             type="submit"
-            disabled={sending}
+            disabled={sending || loading || assignedStudents.length === 0}
             style={{
               padding: "12px 24px",
               background: "#2563eb",
@@ -283,8 +309,8 @@ function FacultyNotifications() {
               borderRadius: "8px",
               fontSize: "15px",
               fontWeight: "600",
-              cursor: sending ? "not-allowed" : "pointer",
-              opacity: sending ? 0.7 : 1,
+              cursor: sending || loading || assignedStudents.length === 0 ? "not-allowed" : "pointer",
+              opacity: sending || loading || assignedStudents.length === 0 ? 0.7 : 1,
               transition: "background 0.2s"
             }}
           >
@@ -337,7 +363,7 @@ function FacultyNotifications() {
                         {item.type || "GENERAL"}
                       </span>
                       <span style={{ fontSize: "12px", color: "#64748b" }}>
-                        To: <strong>{getStudentLabel(item.studentId)}</strong>
+                        To: <strong>{getRecipientLabel(item)}</strong>
                       </span>
                     </div>
                   </div>

@@ -8,6 +8,7 @@ public class FacultyNotificationRequestDTO {
     private String title;
     private String message;
     private String type;
+    private String targetScope;
 
     public FacultyNotificationRequestDTO() {
     }
@@ -58,5 +59,13 @@ public class FacultyNotificationRequestDTO {
 
     public void setType(String type) {
         this.type = type;
+    }
+
+    public String getTargetScope() {
+        return targetScope;
+    }
+
+    public void setTargetScope(String targetScope) {
+        this.targetScope = targetScope;
     }
 }

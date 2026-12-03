@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import "./WeeklyReview.css";
 
@@ -33,6 +33,42 @@ const formatSubmissionDateTime = (dateValue) => {
   return new Intl.DateTimeFormat(undefined, DATE_TIME_FORMAT_OPTIONS).format(parsed);
 };
 
+const normalizeWeeklyStatus = (itemOrStatus) => {
+  const raw =
+    typeof itemOrStatus === "string"
+      ? itemOrStatus
+      : itemOrStatus?.status || itemOrStatus?.reviewStatus || "";
+  const normalized = String(raw).trim().toLowerCase();
+  if (normalized === "approved") return "Approved";
+  if (normalized === "needs improvement" || normalized === "changes requested") {
+    return "Needs Improvement";
+  }
+  return "Submitted";
+};
+
+const getWeeklyStatusMeta = (itemOrStatus) => {
+  const key = normalizeWeeklyStatus(itemOrStatus);
+  if (key === "Approved") {
+    return {
+      key,
+      label: "Approved",
+      className: "status-approved",
+    };
+  }
+  if (key === "Needs Improvement") {
+    return {
+      key,
+      label: "Changes Requested",
+      className: "status-improvement",
+    };
+  }
+  return {
+    key: "Submitted",
+    label: "Submitted",
+    className: "status-submitted",
+  };
+};
+
 function WeeklyReview() {
   const WEEKLY_PROGRESS_API =
     "http://localhost:8081/api/weekly-progress";
@@ -44,53 +80,86 @@ function WeeklyReview() {
   const [search, setSearch] = useState("");
   const [selectedWeek, setSelectedWeek] = useState(null);
   const [selectedWeekFilter, setSelectedWeekFilter] = useState("");
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState("");
   const [feedback, setFeedback] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const getFacultyInfo = () => {
+  const getFacultyInfo = useCallback(() => {
     const stored = JSON.parse(localStorage.getItem("faculty")) || JSON.parse(localStorage.getItem("user")) || {};
     return {
       facultyId: stored.facultyId || stored.id || localStorage.getItem("facultyId") || "",
       facultyName: stored.facultyName || stored.name || localStorage.getItem("facultyName") || ""
     };
-  };
+  }, []);
 
   // =========================================================
   // FETCH WEEKLY PROGRESS
   // =========================================================
 
-  useEffect(() => {
-    fetchWeeklyProgress();
-  }, []);
+  const loadWeeklyProgress = useCallback(async () => {
+    const { facultyId, facultyName } = getFacultyInfo();
 
-  const fetchWeeklyProgress = async () => {
+    const response = await axios.get(WEEKLY_PROGRESS_API, {
+      params: {
+        facultyId: facultyId || undefined,
+        facultyName: facultyName || undefined,
+      }
+    });
+
+    console.log("Weekly Progress:", response.data);
+    return response.data || [];
+  }, [getFacultyInfo]);
+
+  const fetchWeeklyProgress = useCallback(async ({ silent = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silent) {
+        setLoading(true);
+      }
       setError("");
 
-      const { facultyId, facultyName } = getFacultyInfo();
-
-      const response = await axios.get(WEEKLY_PROGRESS_API, {
-        params: {
-          facultyId: facultyId || undefined,
-          facultyName: facultyName || undefined,
-        }
-      });
-
-      console.log("Weekly Progress:", response.data);
-
-      setWeeklyData(response.data || []);
+      const data = await loadWeeklyProgress();
+      setWeeklyData(data);
     } catch (error) {
       console.error("Error fetching weekly progress:", error);
 
       setError("Unable to load weekly progress.");
-      setWeeklyData([]);
+      if (!silent) {
+        setWeeklyData([]);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
-  };
+  }, [loadWeeklyProgress]);
+
+  useEffect(() => {
+    let active = true;
+
+    loadWeeklyProgress()
+      .then((data) => {
+        if (!active) return;
+        setError("");
+        setWeeklyData(data);
+      })
+      .catch((err) => {
+        if (!active) return;
+        console.error("Error fetching weekly progress:", err);
+        setError("Unable to load weekly progress.");
+        setWeeklyData([]);
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadWeeklyProgress]);
 
   // =========================================================
   // GET STUDENT NAME
@@ -129,6 +198,7 @@ function WeeklyReview() {
     const studentName = getStudentName(item);
     const projectTitle = item.projectTitle || "";
     const query = search.toLowerCase();
+    const statusMeta = getWeeklyStatusMeta(item);
 
     const matchesSearch =
       studentName.toLowerCase().includes(query) ||
@@ -138,7 +208,11 @@ function WeeklyReview() {
       selectedWeekFilter === "" ||
       item.week === selectedWeekFilter;
 
-    return matchesSearch && matchesWeek;
+    const matchesStatus =
+      selectedStatusFilter === "" ||
+      statusMeta.key === selectedStatusFilter;
+
+    return matchesSearch && matchesWeek && matchesStatus;
   });
 
   // =========================================================
@@ -169,7 +243,7 @@ function WeeklyReview() {
             response.data.facultyFeedback || ""
           );
         }
-      } catch (reviewError) {
+      } catch {
         console.log("No existing faculty review found.");
       }
     } catch (error) {
@@ -203,7 +277,7 @@ function WeeklyReview() {
       };
 
       // ATOMIC REVIEW OPERATION (status + feedback + notification)
-      await axios.put(
+      const response = await axios.put(
         `${WEEKLY_REVIEW_API}/progress/${selectedWeek.progressId}`,
         {
           progressId: selectedWeek.progressId,
@@ -215,10 +289,33 @@ function WeeklyReview() {
         }
       );
 
+      const savedReview = response.data || {};
+      const nextStatus = savedReview.status || status;
+      const nextFeedback =
+        savedReview.facultyFeedback !== undefined
+          ? savedReview.facultyFeedback
+          : feedback
+          ? feedback.trim()
+          : "";
+
+      setWeeklyData((prev) =>
+        prev.map((item) =>
+          item.progressId === selectedWeek.progressId
+            ? {
+                ...item,
+                status: nextStatus,
+                reviewStatus: nextStatus,
+                facultyFeedback: nextFeedback,
+                reviewedAt: savedReview.reviewedAt || item.reviewedAt,
+              }
+            : item
+        )
+      );
+
       setSelectedWeek(null);
       setFeedback("");
 
-      await fetchWeeklyProgress();
+      await fetchWeeklyProgress({ silent: true });
     } catch (error) {
       console.error(
         "Error submitting weekly review:",
@@ -287,6 +384,7 @@ function WeeklyReview() {
         />
 
         <select
+          aria-label="Filter by week"
           value={selectedWeekFilter}
           onChange={(e) =>
             setSelectedWeekFilter(e.target.value)
@@ -301,6 +399,19 @@ function WeeklyReview() {
               {wk}
             </option>
           ))}
+        </select>
+
+        <select
+          aria-label="Filter by status"
+          value={selectedStatusFilter}
+          onChange={(e) =>
+            setSelectedStatusFilter(e.target.value)
+          }
+        >
+          <option value="">All Statuses</option>
+          <option value="Submitted">Submitted</option>
+          <option value="Approved">Approved</option>
+          <option value="Needs Improvement">Changes Requested</option>
         </select>
 
       </div>
@@ -344,8 +455,9 @@ function WeeklyReview() {
             </h3>
 
             <p>
-              No weekly progress has been
-              submitted by students yet.
+              {weeklyData.length > 0
+                ? "No weekly progress submissions match your search or filters."
+                : "No weekly progress has been submitted by students yet."}
             </p>
           </div>
         )}
@@ -370,6 +482,7 @@ function WeeklyReview() {
                   <th>Student Name</th>
                   <th>Week Number</th>
                   <th>Submission Date</th>
+                  <th>Status</th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -381,6 +494,7 @@ function WeeklyReview() {
                   const submissionDate = formatSubmissionDateTime(
                     item.submittedAt || item.updatedAt
                   );
+                  const statusMeta = getWeeklyStatusMeta(item);
 
                   return (
                     <tr key={item.progressId || item.id}>
@@ -390,6 +504,11 @@ function WeeklyReview() {
                         <span className="week-pill">{week}</span>
                       </td>
                       <td className="weekly-date-cell">{submissionDate}</td>
+                      <td className="weekly-status-cell">
+                        <span className={`weekly-status-badge ${statusMeta.className}`}>
+                          {statusMeta.label}
+                        </span>
+                      </td>
                       <td>
                         <button
                           type="button"
@@ -491,19 +610,14 @@ function WeeklyReview() {
                 </span>
 
                 <div>
-                  <span
-                    className={`summary-status-tag ${
-                      selectedWeek.status === "Approved"
-                        ? "status-approved"
-                        : selectedWeek.status === "Needs Improvement"
-                        ? "status-improvement"
-                        : "status-submitted"
-                    }`}
-                  >
-                    {selectedWeek.status === "Needs Improvement"
-                      ? "Changes Requested"
-                      : (selectedWeek.status || "Submitted")}
-                  </span>
+                  {(() => {
+                    const modalStatusMeta = getWeeklyStatusMeta(selectedWeek);
+                    return (
+                      <span className={`summary-status-tag ${modalStatusMeta.className}`}>
+                        {modalStatusMeta.label}
+                      </span>
+                    );
+                  })()}
                 </div>
 
               </div>

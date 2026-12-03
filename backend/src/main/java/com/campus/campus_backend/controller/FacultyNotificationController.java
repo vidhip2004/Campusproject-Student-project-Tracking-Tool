@@ -5,7 +5,9 @@ import com.campus.campus_backend.dto.notification.FacultyNotificationResponseDTO
 import com.campus.campus_backend.service.FacultyNotificationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -101,6 +103,17 @@ public class FacultyNotificationController {
         if (facultyId != null || (facultyName != null && !facultyName.trim().isEmpty())) {
             return ResponseEntity.ok(service.getSentNotificationsForFaculty(facultyId, facultyName));
         }
-        return ResponseEntity.ok(service.getAllNotifications());
+        return ResponseEntity.ok(Collections.emptyList());
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> handleResponseStatusException(ResponseStatusException ex) {
+        String message = ex.getReason() != null ? ex.getReason() : ex.getMessage();
+        return ResponseEntity.status(ex.getStatusCode()).body(Map.of("message", message != null ? message : "Request failed."));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> handleIllegalArgumentException(IllegalArgumentException ex) {
+        return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage() != null ? ex.getMessage() : "Invalid request."));
     }
 }

@@ -166,10 +166,15 @@ public class FacultyService {
         dto.setPendingProposalsCount(pendingPropsCount);
         dto.setWeeklyReviewsCount(weeklyReviewsCount);
 
-        // Notifications sent by this faculty
-        List<FacultyNotification> notifs = actualFacultyId != null
+        // Notifications sent by this faculty (collapse broadcast batches into single entries)
+        List<FacultyNotification> rawNotifs = actualFacultyId != null
                 ? facultyNotificationRepository.findByFacultyIdOrderByCreatedAtDesc(actualFacultyId)
-                : facultyNotificationRepository.findAll();
+                : java.util.Collections.emptyList();
+
+        java.util.Set<String> seenBatches = new java.util.HashSet<>();
+        List<FacultyNotification> notifs = rawNotifs.stream()
+                .filter(n -> n.getBatchId() == null || seenBatches.add(n.getBatchId()))
+                .collect(Collectors.toList());
 
         dto.setNotificationsCount(notifs.size());
         List<FacultyDashboardDTO.Notice> noticesList = notifs.stream()

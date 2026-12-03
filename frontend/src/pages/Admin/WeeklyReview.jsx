@@ -1,8 +1,44 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import "./WeeklyReview.css";
 
 const API_URL = "http://localhost:8081/api/admin/weekly-progress";
+
+const normalizeWeeklyStatus = (itemOrStatus) => {
+  const raw =
+    typeof itemOrStatus === "string"
+      ? itemOrStatus
+      : itemOrStatus?.status || itemOrStatus?.reviewStatus || "";
+  const normalized = String(raw).trim().toLowerCase();
+  if (normalized === "approved") return "Approved";
+  if (normalized === "needs improvement" || normalized === "changes requested") {
+    return "Needs Improvement";
+  }
+  return "Submitted";
+};
+
+const getWeeklyStatusMeta = (itemOrStatus) => {
+  const key = normalizeWeeklyStatus(itemOrStatus);
+  if (key === "Approved") {
+    return {
+      key,
+      label: "Approved",
+      className: "status-approved",
+    };
+  }
+  if (key === "Needs Improvement") {
+    return {
+      key,
+      label: "Changes Requested",
+      className: "status-improvement",
+    };
+  }
+  return {
+    key: "Submitted",
+    label: "Submitted",
+    className: "status-submitted",
+  };
+};
 
 function WeeklyReview() {
   const [weeklyData, setWeeklyData] = useState([]);
@@ -13,16 +49,17 @@ function WeeklyReview() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    fetchAllWeeklyProgress();
+  const loadWeeklyProgress = useCallback(async () => {
+    const res = await axios.get(API_URL);
+    return Array.isArray(res.data) ? res.data : [];
   }, []);
 
-  const fetchAllWeeklyProgress = async () => {
+  const fetchAllWeeklyProgress = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
-      const res = await axios.get(API_URL);
-      setWeeklyData(Array.isArray(res.data) ? res.data : []);
+      const data = await loadWeeklyProgress();
+      setWeeklyData(data);
     } catch (err) {
       console.error("ADMIN WEEKLY PROGRESS ERROR:", err);
       setError("Unable to load weekly progress submissions.");
@@ -30,7 +67,33 @@ function WeeklyReview() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [loadWeeklyProgress]);
+
+  useEffect(() => {
+    let active = true;
+
+    loadWeeklyProgress()
+      .then((data) => {
+        if (!active) return;
+        setError("");
+        setWeeklyData(data);
+      })
+      .catch((err) => {
+        if (!active) return;
+        console.error("ADMIN WEEKLY PROGRESS ERROR:", err);
+        setError("Unable to load weekly progress submissions.");
+        setWeeklyData([]);
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadWeeklyProgress]);
 
   const availableWeeks = useMemo(() => {
     const extractNum = (wk) => {
@@ -50,10 +113,10 @@ function WeeklyReview() {
   const stats = useMemo(() => {
     const total = weeklyData.length;
     const approved = weeklyData.filter(
-      (i) => (i.reviewStatus || i.status || "").toLowerCase() === "approved"
+      (i) => normalizeWeeklyStatus(i) === "Approved"
     ).length;
     const needsImprovement = weeklyData.filter(
-      (i) => (i.reviewStatus || i.status || "").toLowerCase() === "needs improvement"
+      (i) => normalizeWeeklyStatus(i) === "Needs Improvement"
     ).length;
     const pending = Math.max(0, total - approved - needsImprovement);
     return { total, approved, needsImprovement, pending };
@@ -62,10 +125,11 @@ function WeeklyReview() {
   const filteredData = useMemo(() => {
     return weeklyData.filter((item) => {
       const q = search.trim().toLowerCase();
+      const projectName = (item.projectName || item.projectTitle || "").toLowerCase();
       const matchesSearch =
         !q ||
         (item.studentName || "").toLowerCase().includes(q) ||
-        (item.projectTitle || "").toLowerCase().includes(q) ||
+        projectName.includes(q) ||
         (item.guideName || "").toLowerCase().includes(q) ||
         (item.enrollmentNo || "").toLowerCase().includes(q);
 
@@ -73,40 +137,27 @@ function WeeklyReview() {
         !selectedWeekFilter ||
         (item.week || "").trim().toLowerCase() === selectedWeekFilter.toLowerCase();
 
-      const itemStatus = (item.reviewStatus || item.status || "Submitted").toLowerCase();
+      const statusMeta = getWeeklyStatusMeta(item);
       const matchesStatus =
-        !selectedStatusFilter || itemStatus === selectedStatusFilter.toLowerCase();
+        !selectedStatusFilter ||
+        statusMeta.key.toLowerCase() === selectedStatusFilter.toLowerCase();
 
       return matchesSearch && matchesWeek && matchesStatus;
     });
   }, [weeklyData, search, selectedWeekFilter, selectedStatusFilter]);
 
-  const getStatusClass = (status) => {
-    const s = (status || "").toLowerCase();
-    if (s === "approved") return "status-approved";
-    if (s === "needs improvement") return "status-improvement";
-    return "status-submitted";
-  };
-
-  const getStatusLabel = (status) => {
-    if (status === "Needs Improvement") return "Changes Requested";
-    if (status === "Submitted" || !status) return "Submitted — Pending Review";
-    return status;
-  };
-
   return (
-    <div className="weekly-page">
+    <div className="weekly-page admin-weekly-page">
       <div className="weekly-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
         <div>
           <h1>Weekly Progress Reports</h1>
           <p>
-            Live weekly progress submissions and faculty reviews across all students ({stats.total} total • {stats.approved} approved • {stats.pending} pending • {stats.needsImprovement} revision)
+            Live weekly progress submissions and faculty reviews across all students ({stats.total} total • {stats.approved} approved • {stats.pending} submitted • {stats.needsImprovement} revision)
           </p>
         </div>
         <button
           type="button"
-          className="view-btn"
-          style={{ width: "auto", padding: "10px 18px" }}
+          className="admin-refresh-btn"
           onClick={fetchAllWeeklyProgress}
           disabled={loading}
         >
@@ -123,6 +174,7 @@ function WeeklyReview() {
         />
 
         <select
+          aria-label="Filter by week"
           value={selectedWeekFilter}
           onChange={(e) => setSelectedWeekFilter(e.target.value)}
         >
@@ -135,11 +187,12 @@ function WeeklyReview() {
         </select>
 
         <select
+          aria-label="Filter by status"
           value={selectedStatusFilter}
           onChange={(e) => setSelectedStatusFilter(e.target.value)}
         >
           <option value="">All Statuses</option>
-          <option value="Submitted">Pending Review</option>
+          <option value="Submitted">Submitted</option>
           <option value="Approved">Approved</option>
           <option value="Needs Improvement">Changes Requested</option>
         </select>
@@ -162,54 +215,55 @@ function WeeklyReview() {
       )}
 
       {!loading && filteredData.length > 0 && (
-        <div className="weekly-grid">
-          {filteredData.map((item) => {
-            const status = item.reviewStatus || item.status || "Submitted";
-            const progress = item.percentage ?? 0;
+        <div
+          className="admin-weekly-table-container"
+          tabIndex={0}
+          role="region"
+          aria-label="Admin Weekly Progress Reports Table"
+        >
+          <table className="admin-weekly-table">
+            <thead>
+              <tr>
+                <th>Project Name</th>
+                <th>Student Name</th>
+                <th>Week Number</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredData.map((item) => {
+                const projectName = item.projectName || item.projectTitle || "Untitled Project";
+                const studentName = item.studentName || `Student ${item.studentId || ""}`;
+                const weekNumber = item.week || "Week";
+                const statusMeta = getWeeklyStatusMeta(item);
 
-            return (
-              <div className="weekly-card" key={item.progressId}>
-                <div className="weekly-top">
-                  <div className="student-info">
-                    <h3>{item.studentName || `Student ${item.studentId || ""}`}</h3>
-                    <span>
-                      {item.groupNumber !== "-" ? `${item.groupNumber} • ` : ""}
-                      Guide: {item.guideName || "Not Assigned"}
-                    </span>
-                  </div>
-
-                  <span className={getStatusClass(status)}>
-                    {getStatusLabel(status)}
-                  </span>
-                </div>
-
-                <div className="week-row">
-                  {item.week || "Week"} • {item.projectTitle || "Project"}
-                </div>
-
-                <div className="progress-container">
-                  <div className="progress-header">
-                    <span>Weekly Completion</span>
-                    <strong>{progress}%</strong>
-                  </div>
-                  <div className="progress-bar">
-                    <div
-                      className="progress-fill"
-                      style={{ width: `${Math.min(100, progress * 10)}%` }}
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className="view-btn"
-                  onClick={() => setSelectedItem(item)}
-                >
-                  View Submission Details
-                </button>
-              </div>
-            );
-          })}
+                return (
+                  <tr key={item.progressId || `${item.studentId}-${weekNumber}`}>
+                    <td className="admin-weekly-project-cell">{projectName}</td>
+                    <td>{studentName}</td>
+                    <td>
+                      <span className="admin-week-pill">{weekNumber}</span>
+                    </td>
+                    <td>
+                      <span className={statusMeta.className}>
+                        {statusMeta.label}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="admin-view-btn"
+                        onClick={() => setSelectedItem(item)}
+                      >
+                        View
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -220,7 +274,7 @@ function WeeklyReview() {
               <div>
                 <h2>{selectedItem.studentName}</h2>
                 <p>
-                  {selectedItem.week} • {selectedItem.projectTitle}
+                  {selectedItem.week} • {selectedItem.projectName || selectedItem.projectTitle}
                 </p>
               </div>
               <button
@@ -249,9 +303,14 @@ function WeeklyReview() {
               <div className="summary-item">
                 <span>Status</span>
                 <div>
-                  <span className={`summary-status-tag ${getStatusClass(selectedItem.reviewStatus || selectedItem.status)}`}>
-                    {getStatusLabel(selectedItem.reviewStatus || selectedItem.status)}
-                  </span>
+                  {(() => {
+                    const modalStatusMeta = getWeeklyStatusMeta(selectedItem);
+                    return (
+                      <span className={`summary-status-tag ${modalStatusMeta.className}`}>
+                        {modalStatusMeta.label}
+                      </span>
+                    );
+                  })()}
                 </div>
               </div>
             </div>

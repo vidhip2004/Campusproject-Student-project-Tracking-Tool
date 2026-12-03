@@ -110,60 +110,57 @@ public class FacultyAssignedStudentServiceImpl
                     ? proposal.getStatus()
                     : (assignment.getStatus() != null ? assignment.getStatus() : "Active");
 
-            if (student1.getId() != null && !addedStudentIds.contains(student1.getId())) {
-                addedStudentIds.add(student1.getId());
-                result.add(createDTO(student1, project, status, proposal));
-            }
-
-            if (proposal != null && proposal.getMember2Enrollment() != null && !proposal.getMember2Enrollment().trim().isEmpty()) {
-                Student student2 = studentRepository.findByEnrollmentNo(proposal.getMember2Enrollment().trim()).orElse(null);
-                if (student2 != null && !addedStudentIds.contains(student2.getId())) {
-                    addedStudentIds.add(student2.getId());
-                    result.add(createDTO(student2, project, status, proposal));
-                }
-            }
-
-            if (proposal != null && proposal.getMember3Enrollment() != null && !proposal.getMember3Enrollment().trim().isEmpty()) {
-                Student student3 = studentRepository.findByEnrollmentNo(proposal.getMember3Enrollment().trim()).orElse(null);
-                if (student3 != null && !addedStudentIds.contains(student3.getId())) {
-                    addedStudentIds.add(student3.getId());
-                    result.add(createDTO(student3, project, status, proposal));
-                }
-            }
+            addStudentIfAbsent(student1, project, status, proposal, addedStudentIds, result);
+            addProposalMembersIfAbsent(proposal, project, status, addedStudentIds, result);
         }
 
-        // Graceful Fallback: If no explicit assignments exist for this faculty yet,
-        // display all students who submitted proposals or final projects
-        if (result.isEmpty()) {
-            List<SubmitProposal> allProposals = submitProposalRepository.findAll();
-            for (SubmitProposal proposal : allProposals) {
-                Student s = proposal.getStudent();
-                if (s != null && s.getId() != null && !addedStudentIds.contains(s.getId())) {
-                    addedStudentIds.add(s.getId());
-                    String project = proposal.getProjectTitle() != null ? proposal.getProjectTitle() : "Project";
-                    String status = proposal.getStatus() != null ? proposal.getStatus() : "Active";
-                    result.add(createDTO(s, project, status, proposal));
-                }
-
-                if (proposal.getMember2Enrollment() != null && !proposal.getMember2Enrollment().trim().isEmpty()) {
-                    Student student2 = studentRepository.findByEnrollmentNo(proposal.getMember2Enrollment().trim()).orElse(null);
-                    if (student2 != null && !addedStudentIds.contains(student2.getId())) {
-                        addedStudentIds.add(student2.getId());
-                        result.add(createDTO(student2, proposal.getProjectTitle(), proposal.getStatus(), proposal));
-                    }
-                }
-
-                if (proposal.getMember3Enrollment() != null && !proposal.getMember3Enrollment().trim().isEmpty()) {
-                    Student student3 = studentRepository.findByEnrollmentNo(proposal.getMember3Enrollment().trim()).orElse(null);
-                    if (student3 != null && !addedStudentIds.contains(student3.getId())) {
-                        addedStudentIds.add(student3.getId());
-                        result.add(createDTO(student3, proposal.getProjectTitle(), proposal.getStatus(), proposal));
-                    }
-                }
+        // Also include proposals where this faculty is explicitly assigned as guideName
+        List<SubmitProposal> allProposals = submitProposalRepository.findAll();
+        for (SubmitProposal proposal : allProposals) {
+            if (proposal.getGuideName() != null && proposal.getGuideName().trim().equalsIgnoreCase(name.trim())) {
+                String project = proposal.getProjectTitle() != null ? proposal.getProjectTitle() : "Project";
+                String status = (proposal.getStatus() != null && !proposal.getStatus().trim().isEmpty())
+                        ? proposal.getStatus()
+                        : "Active";
+                addStudentIfAbsent(proposal.getStudent(), project, status, proposal, addedStudentIds, result);
+                addProposalMembersIfAbsent(proposal, project, status, addedStudentIds, result);
             }
         }
 
         return result;
+    }
+
+    private void addStudentIfAbsent(
+            Student student,
+            String project,
+            String status,
+            SubmitProposal proposal,
+            Set<Integer> addedStudentIds,
+            List<FacultyAssignedStudentDTO> result
+    ) {
+        if (student != null && student.getId() != null && addedStudentIds.add(student.getId())) {
+            result.add(createDTO(student, project, status, proposal));
+        }
+    }
+
+    private void addProposalMembersIfAbsent(
+            SubmitProposal proposal,
+            String project,
+            String status,
+            Set<Integer> addedStudentIds,
+            List<FacultyAssignedStudentDTO> result
+    ) {
+        if (proposal == null) {
+            return;
+        }
+        if (proposal.getMember2Enrollment() != null && !proposal.getMember2Enrollment().trim().isEmpty()) {
+            Student student2 = studentRepository.findByEnrollmentNo(proposal.getMember2Enrollment().trim()).orElse(null);
+            addStudentIfAbsent(student2, project, status, proposal, addedStudentIds, result);
+        }
+        if (proposal.getMember3Enrollment() != null && !proposal.getMember3Enrollment().trim().isEmpty()) {
+            Student student3 = studentRepository.findByEnrollmentNo(proposal.getMember3Enrollment().trim()).orElse(null);
+            addStudentIfAbsent(student3, project, status, proposal, addedStudentIds, result);
+        }
     }
 
     private FacultyAssignedStudentDTO createDTO(

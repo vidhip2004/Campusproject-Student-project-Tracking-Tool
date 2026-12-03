@@ -32,6 +32,12 @@ public class FacultyNotification {
     @Column(name = "is_read", nullable = false)
     private Boolean isRead = false;
 
+    @Column(name = "batch_id")
+    private String batchId;
+
+    @Column(name = "target_scope")
+    private String targetScope;
+
     private LocalDateTime createdAt;
 
     public FacultyNotification() {
@@ -107,5 +113,21 @@ public class FacultyNotification {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public String getBatchId() {
+        return batchId;
+    }
+
+    public void setBatchId(String batchId) {
+        this.batchId = batchId;
+    }
+
+    public String getTargetScope() {
+        return targetScope;
+    }
+
+    public void setTargetScope(String targetScope) {
+        this.targetScope = targetScope;
     }
 }

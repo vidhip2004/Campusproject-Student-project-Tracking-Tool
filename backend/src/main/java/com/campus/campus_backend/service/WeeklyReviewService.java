@@ -8,6 +8,7 @@ import com.campus.campus_backend.entity.WeeklyReview;
 import com.campus.campus_backend.repository.WeeklyProgressRepository;
 import com.campus.campus_backend.repository.WeeklyReviewRepository;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,9 @@ public class WeeklyReviewService {
     private final WeeklyProgressRepository weeklyProgressRepository;
     private final FacultyAuthorizationService facultyAuthorizationService;
     private final FacultyNotificationService facultyNotificationService;
+
+    @Autowired(required = false)
+    private ProjectCompletionService projectCompletionService;
 
     public WeeklyReviewService(
             WeeklyReviewRepository weeklyReviewRepository,
@@ -143,6 +147,11 @@ public class WeeklyReviewService {
         review.setReviewedAt(LocalDateTime.now());
 
         WeeklyReview saved = weeklyReviewRepository.save(review);
+
+        // 5b. Automatically mark student's project Completed when all 6 weeks are Approved
+        if ("Approved".equals(status) && projectCompletionService != null) {
+            projectCompletionService.syncCompletionStatusForStudent(progress.getStudent());
+        }
 
         // 6. Targeted notification to the affected student
         try {

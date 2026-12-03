@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import "./AssignedStudents.css";
 
 const GET_ALL_URL = "http://localhost:8081/api/studentAdminControls/all";
@@ -26,7 +26,7 @@ function StudentManagement() {
     useState(null);
 
   const [loading, setLoading] =
-    useState(false);
+    useState(true);
 
   // =========================================================
   // FORM DATA
@@ -42,55 +42,47 @@ function StudentManagement() {
   // GET ALL STUDENTS
   // =========================================================
 
-  const fetchStudents = async () => {
+  const loadStudents = useCallback(async () => {
+    const response = await fetch(GET_ALL_URL);
 
-    try {
-
-      setLoading(true);
-
-      const response =
-        await fetch(GET_ALL_URL);
-
-      if (!response.ok) {
-        throw new Error(
-          "Failed to fetch students"
-        );
-      }
-
-      const data =
-        await response.json();
-
-      console.log(
-        "GET STUDENTS RESPONSE:",
-        data
-      );
-
-      setStudents(data);
-
-    } catch (error) {
-
-      console.error(
-        "Fetch students error:",
-        error
-      );
-
-      alert(
-        "Unable to load students from backend."
-      );
-
-    } finally {
-
-      setLoading(false);
+    if (!response.ok) {
+      throw new Error("Failed to fetch students");
     }
-  };
+
+    const data = await response.json();
+
+    console.log("GET STUDENTS RESPONSE:", data);
+
+    return Array.isArray(data) ? data : [];
+  }, []);
 
   // =========================================================
   // LOAD STUDENTS
   // =========================================================
 
   useEffect(() => {
-    fetchStudents();
-  }, []);
+    let active = true;
+
+    loadStudents()
+      .then((data) => {
+        if (!active) return;
+        setStudents(data);
+      })
+      .catch((error) => {
+        if (!active) return;
+        console.error("Fetch students error:", error);
+        alert("Unable to load students from backend.");
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadStudents]);
 
   // =========================================================
   // GET UNIQUE PROJECTS
@@ -560,14 +552,6 @@ function StudentManagement() {
                 Completed
               </option>
 
-              <option value="Submitted">
-                Submitted
-              </option>
-
-              <option value="Not Submitted">
-                Not Submitted
-              </option>
-
             </select>
 
           </div>
@@ -737,8 +721,10 @@ function StudentManagement() {
                         {/* VIEW */}
 
                         <button
+                          type="button"
                           className="view-btn"
                           title="View Student"
+                          aria-label={`View ${student.name || "student"}`}
                           onClick={() =>
                             handleView(
                               student
@@ -751,8 +737,10 @@ function StudentManagement() {
                         {/* EDIT */}
 
                         <button
+                          type="button"
                           className="edit-btn"
                           title="Edit Project and Status"
+                          aria-label={`Edit ${student.name || "student"}`}
                           onClick={() =>
                             handleEdit(
                               student
@@ -765,8 +753,10 @@ function StudentManagement() {
                         {/* DELETE */}
 
                         <button
+                          type="button"
                           className="delete-btn"
                           title="Delete Student"
+                          aria-label={`Delete ${student.name || "student"}`}
                           onClick={() =>
                             handleDelete(
                               student.id
@@ -1111,13 +1101,6 @@ function StudentManagement() {
                         Completed
                       </option>
 
-                      <option value="Submitted">
-                        Submitted
-                      </option>
-
-                      <option value="Not Submitted">
-                        Not Submitted
-                      </option>
 
                     </select>
 

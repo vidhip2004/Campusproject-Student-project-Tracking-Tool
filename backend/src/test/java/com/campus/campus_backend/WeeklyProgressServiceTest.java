@@ -106,6 +106,7 @@ public class WeeklyProgressServiceTest {
 
         WeeklyReview existingReview = new WeeklyReview();
         existingReview.setProgressId(12);
+        existingReview.setReviewStatus("Needs Improvement");
         existingReview.setFacultyFeedback("Please add ER diagrams.");
         when(weeklyReviewRepository.findByProgressId(12)).thenReturn(Optional.of(existingReview));
 
@@ -115,7 +116,10 @@ public class WeeklyProgressServiceTest {
         assertEquals(12, response.getProgressId());
         // Lifecycle status must become "Submitted" upon student update/resubmission!
         assertEquals("Submitted", response.getStatus());
+        assertEquals("Submitted", response.getReviewStatus());
+        assertEquals("Submitted", existingReview.getReviewStatus());
         assertEquals("Please add ER diagrams.", response.getFacultyFeedback());
+        verify(weeklyReviewRepository, times(1)).save(existingReview);
     }
 
     @Test
@@ -190,5 +194,54 @@ public class WeeklyProgressServiceTest {
 
         List<WeeklyProgressResponseDTO> emptyResult = weeklyProgressService.getAllProgress(2L, "Dr. Other");
         assertTrue(emptyResult.isEmpty());
+    }
+
+    @Test
+    void testGetAllProgress_IncludesResolvedReviewStatusesForFacultyTable() {
+        WeeklyProgress approved = new WeeklyProgress();
+        approved.setProgressId(1);
+        approved.setStudent(student);
+        approved.setWeek("Week 1");
+        approved.setStatus("Approved");
+
+        WeeklyProgress changesRequested = new WeeklyProgress();
+        changesRequested.setProgressId(2);
+        changesRequested.setStudent(student);
+        changesRequested.setWeek("Week 2");
+        changesRequested.setStatus("Needs Improvement");
+
+        WeeklyProgress legacyUnreviewed = new WeeklyProgress();
+        legacyUnreviewed.setProgressId(3);
+        legacyUnreviewed.setStudent(student);
+        legacyUnreviewed.setWeek("Week 3");
+        legacyUnreviewed.setStatus(null);
+
+        WeeklyReview r1 = new WeeklyReview();
+        r1.setProgressId(1);
+        r1.setReviewStatus("Approved");
+        r1.setFacultyFeedback("Great progress");
+
+        WeeklyReview r2 = new WeeklyReview();
+        r2.setProgressId(2);
+        r2.setReviewStatus("Needs Improvement");
+        r2.setFacultyFeedback("Add unit tests");
+
+        when(facultyAuthorizationService.getAssignedStudentIds(1L, "Dr. Smith"))
+                .thenReturn(Set.of(101));
+        when(weeklyProgressRepository.findAll()).thenReturn(List.of(approved, changesRequested, legacyUnreviewed));
+        when(weeklyReviewRepository.findByProgressId(1)).thenReturn(Optional.of(r1));
+        when(weeklyReviewRepository.findByProgressId(2)).thenReturn(Optional.of(r2));
+        when(weeklyReviewRepository.findByProgressId(3)).thenReturn(Optional.empty());
+
+        List<WeeklyProgressResponseDTO> result = weeklyProgressService.getAllProgress(1L, "Dr. Smith");
+
+        assertEquals(3, result.size());
+        assertEquals("Approved", result.get(0).getStatus());
+        assertEquals("Approved", result.get(0).getReviewStatus());
+        assertEquals("Needs Improvement", result.get(1).getStatus());
+        assertEquals("Needs Improvement", result.get(1).getReviewStatus());
+        assertEquals("Add unit tests", result.get(1).getFacultyFeedback());
+        assertEquals("Submitted", result.get(2).getStatus());
+        assertEquals("Submitted", result.get(2).getReviewStatus());
     }
 }

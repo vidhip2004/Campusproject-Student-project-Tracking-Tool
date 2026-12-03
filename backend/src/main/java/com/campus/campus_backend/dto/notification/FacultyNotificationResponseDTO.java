@@ -15,6 +15,8 @@ public class FacultyNotificationResponseDTO {
     private Boolean isRead;
     private String date;
     private LocalDateTime createdAt;
+    private String targetScope;
+    private Integer recipientCount;
 
     public FacultyNotificationResponseDTO() {
     }
@@ -116,5 +118,21 @@ public class FacultyNotificationResponseDTO {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public String getTargetScope() {
+        return targetScope;
+    }
+
+    public void setTargetScope(String targetScope) {
+        this.targetScope = targetScope;
+    }
+
+    public Integer getRecipientCount() {
+        return recipientCount;
+    }
+
+    public void setRecipientCount(Integer recipientCount) {
+        this.recipientCount = recipientCount;
     }
 }

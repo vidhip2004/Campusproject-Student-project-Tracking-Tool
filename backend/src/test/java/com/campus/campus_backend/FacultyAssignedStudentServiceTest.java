@@ -107,4 +107,28 @@ public class FacultyAssignedStudentServiceTest {
         assertEquals("Week 2", dto.getWeeklySubmissions().get(1).getWeek());
         assertEquals(LocalDateTime.of(2026, 12, 8, 16, 45), dto.getWeeklySubmissions().get(1).getSubmittedAt());
     }
+
+    @Test
+    void testGetAssignedStudents_DoesNotIncludeOtherFacultyStudentsWhenUnassigned() {
+        Faculty facultyB = new Faculty();
+        facultyB.setFacultyId(20L);
+        facultyB.setFacultyName("Dr. Mehta");
+
+        Student otherFacultyStudent = new Student();
+        otherFacultyStudent.setId(202);
+        otherFacultyStudent.setFullName("Other Student");
+
+        SubmitProposal otherProposal = new SubmitProposal();
+        otherProposal.setStudent(otherFacultyStudent);
+        otherProposal.setGuideName("Dr. Patel");
+        otherProposal.setProjectTitle("Other Project");
+
+        when(facultyAuthorizationService.resolveFaculty(20L, "Dr. Mehta")).thenReturn(facultyB);
+        when(mentorAssignmentRepository.findAllByMentorIgnoreCase("Dr. Mehta")).thenReturn(List.of());
+        when(submitProposalRepository.findAll()).thenReturn(List.of(otherProposal));
+
+        List<FacultyAssignedStudentDTO> result = service.getAssignedStudents(20L, "Dr. Mehta");
+
+        assertTrue(result.isEmpty());
+    }
 }
