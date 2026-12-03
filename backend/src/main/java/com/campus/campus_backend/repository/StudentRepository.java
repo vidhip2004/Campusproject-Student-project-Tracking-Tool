@@ -15,11 +15,19 @@ public interface StudentRepository extends JpaRepository<Student, Integer> {
             String enrollmentNo
     );
 
+    Optional<Student> findByEnrollmentNoIgnoreCase(
+            String enrollmentNo
+    );
+
     Optional<Student> findByEmail(String email);
 
     Optional<Student> findByEmailIgnoreCase(String email);
 
     boolean existsByEnrollmentNo(
+            String enrollmentNo
+    );
+
+    boolean existsByEnrollmentNoIgnoreCase(
             String enrollmentNo
     );
 

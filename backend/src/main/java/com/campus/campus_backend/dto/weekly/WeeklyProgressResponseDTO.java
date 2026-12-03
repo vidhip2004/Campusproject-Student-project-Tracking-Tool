@@ -29,6 +29,10 @@ public class WeeklyProgressResponseDTO {
 
     private java.time.LocalDateTime reviewedAt;
 
+    private java.time.LocalDateTime submittedAt;
+
+    private java.time.LocalDateTime updatedAt;
+
     private String reviewStatus;
 
 
@@ -142,6 +146,22 @@ public class WeeklyProgressResponseDTO {
 
     public void setReviewedAt(java.time.LocalDateTime reviewedAt) {
         this.reviewedAt = reviewedAt;
+    }
+
+    public java.time.LocalDateTime getSubmittedAt() {
+        return submittedAt;
+    }
+
+    public void setSubmittedAt(java.time.LocalDateTime submittedAt) {
+        this.submittedAt = submittedAt;
+    }
+
+    public java.time.LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(java.time.LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
     }
 
     public String getReviewStatus() {

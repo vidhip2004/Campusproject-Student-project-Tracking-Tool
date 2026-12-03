@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import com.campus.campus_backend.entity.Student;
 import com.campus.campus_backend.repository.StudentRepository;
+import com.campus.campus_backend.util.EnrollmentUtil;
 
 import java.util.HashMap;
 import java.util.List;
@@ -67,17 +68,33 @@ public class StudentService {
             throw new IllegalArgumentException("Password must be at least 6 characters long.");
         }
 
-        // Enrollment Number validation
-        if (requestDTO.getEnrollmentNo() == null || requestDTO.getEnrollmentNo().trim().isEmpty()) {
-            throw new IllegalArgumentException("Enrollment number is required.");
+        // Department, Semester & Academic Year validation (BCA = 3 years / 6 sems, others = 2 years / 4 sems)
+        if (requestDTO.getDepartment() == null || requestDTO.getDepartment().trim().isEmpty()) {
+            throw new IllegalArgumentException("Department is required.");
         }
+        String cleanDepartment = requestDTO.getDepartment().trim();
+        String cleanSem = EnrollmentUtil.validateSemesterForDepartment(
+                requestDTO.getSem(),
+                cleanDepartment
+        );
+        String cleanAcademicYear = EnrollmentUtil.validateAcademicYearForDepartment(
+                requestDTO.getAcademicYear(),
+                cleanDepartment
+        );
+
+        // Enrollment Number normalization & validation ({YY}CI2110{NNN})
+        String normalizedEnrollmentNo = EnrollmentUtil.normalizeAndValidate(
+                requestDTO.getEnrollmentNo(),
+                cleanAcademicYear,
+                null
+        );
 
         if (studentRepository.existsByEmail(requestDTO.getEmail().trim())) {
             throw new IllegalArgumentException("This Email ID is already registered! Please use another email or log in.");
         }
 
-        if (studentRepository.existsByEnrollmentNo(requestDTO.getEnrollmentNo().trim())) {
-            throw new IllegalArgumentException("This Enrollment Number is already registered! Please check your enrollment number.");
+        if (studentRepository.existsByEnrollmentNoIgnoreCase(normalizedEnrollmentNo)) {
+            throw new IllegalArgumentException("This Enrollment Number (" + normalizedEnrollmentNo + ") is already registered! Please check your enrollment series.");
         }
 
         Student student = new Student();
@@ -85,11 +102,11 @@ public class StudentService {
         student.setFullName(requestDTO.getFullName() != null ? requestDTO.getFullName().trim() : "");
         student.setEmail(requestDTO.getEmail() != null ? requestDTO.getEmail().trim() : "");
         student.setPassword(requestDTO.getPassword());
-        student.setEnrollmentNo(requestDTO.getEnrollmentNo() != null ? requestDTO.getEnrollmentNo().trim() : "");
-        student.setDepartment(requestDTO.getDepartment());
+        student.setEnrollmentNo(normalizedEnrollmentNo);
+        student.setDepartment(cleanDepartment);
         student.setMobileNo(requestDTO.getMobileNo());
-        student.setSem(requestDTO.getSem());
-        student.setAcademicYear(requestDTO.getAcademicYear());
+        student.setSem(cleanSem);
+        student.setAcademicYear(cleanAcademicYear);
 
         return studentRepository.save(student);
     }
@@ -278,7 +295,22 @@ public class StudentService {
         student.setFullName(requestDTO.getFullName());
         student.setEmail(requestDTO.getEmail());
         student.setMobileNo(requestDTO.getMobileNo());
-        student.setEnrollmentNo(requestDTO.getEnrollmentNo());
+        if (requestDTO.getEnrollmentNo() != null && !requestDTO.getEnrollmentNo().trim().isEmpty()) {
+            String academicYear = student.getAcademicYear();
+            String prefix = EnrollmentUtil.derivePrefix(academicYear);
+            if (prefix == null) {
+                prefix = EnrollmentUtil.extractPrefixFromEnrollment(student.getEnrollmentNo());
+            }
+            if (prefix != null) {
+                student.setEnrollmentNo(EnrollmentUtil.normalizeAndValidate(
+                        requestDTO.getEnrollmentNo(),
+                        academicYear,
+                        prefix
+                ));
+            } else {
+                student.setEnrollmentNo(requestDTO.getEnrollmentNo().trim());
+            }
+        }
         student.setDepartment(requestDTO.getDepartment());
         student.setSem(requestDTO.getSem());
 
@@ -290,9 +322,12 @@ public class StudentService {
             student.setStudentProfile(profile);
         }
 
+        // Validate Date of Birth (must be 18+ if provided)
+        String validatedDob = EnrollmentUtil.validateDateOfBirth(requestDTO.getDateOfBirth());
+
         // Update StudentProfile table
         student.getStudentProfile().setAddress(requestDTO.getAddress());
-        student.getStudentProfile().setDateOfBirth(requestDTO.getDateOfBirth());
+        student.getStudentProfile().setDateOfBirth(validatedDob);
         student.getStudentProfile().setSkills(requestDTO.getSkills());
         student.getStudentProfile().setLinkedInUrl(requestDTO.getLinkedInUrl());
 

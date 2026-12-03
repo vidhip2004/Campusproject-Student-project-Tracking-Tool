@@ -77,6 +77,8 @@ public class WeeklyProgressServiceTest {
         assertEquals("Submitted", response.getStatus());
         assertEquals(10, response.getPercentage());
         assertEquals("Week 1", response.getWeek());
+        assertNotNull(response.getSubmittedAt());
+        assertNotNull(response.getUpdatedAt());
         verify(weeklyProgressRepository, times(1)).save(any(WeeklyProgress.class));
     }
 

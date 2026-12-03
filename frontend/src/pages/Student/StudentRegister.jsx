@@ -7,8 +7,19 @@ import {
   validatePhone,
   validateFullName,
   validatePassword,
-  validateEnrollmentNo,
   validateRequired,
+  getEnrollmentPrefix,
+  sanitizeEnrollmentSeriesInput,
+  formatEnrollmentSeriesOnBlur,
+  buildFullEnrollmentNo,
+  validateEnrollmentSeries,
+  getAcademicYearDuration,
+  getAcademicYearOptions,
+  remapAcademicYearForDepartment,
+  validateAcademicYearForDepartment,
+  getMaxSemester,
+  getSemesterOptions,
+  validateSemesterForDepartment,
 } from "../../utils/validation";
 
 function StudentRegister() {
@@ -30,8 +41,19 @@ function StudentRegister() {
   const [serverError, setServerError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const enrollmentPrefix = getEnrollmentPrefix(student.academicYear);
+  const academicYearOptions = getAcademicYearOptions(student.department);
+  const departmentDuration = getAcademicYearDuration(student.department);
+  const semesterOptions = getSemesterOptions(student.department);
+  const maxSemester = getMaxSemester(student.department);
+
   // Validate a single field
-  const validateField = (name, value) => {
+  const validateField = (
+    name,
+    value,
+    currentAcademicYear = student.academicYear,
+    currentDepartment = student.department
+  ) => {
     switch (name) {
       case "fullName":
         return validateFullName(value);
@@ -44,11 +66,11 @@ function StudentRegister() {
       case "department":
         return validateRequired(value, "Department");
       case "sem":
-        return validateRequired(value, "Semester");
+        return validateSemesterForDepartment(value, currentDepartment);
       case "academicYear":
-        return validateRequired(value, "Academic Year");
+        return validateAcademicYearForDepartment(value, currentDepartment);
       case "enrollmentNo":
-        return validateEnrollmentNo(value);
+        return validateEnrollmentSeries(value, getEnrollmentPrefix(currentAcademicYear));
       default:
         return "";
     }
@@ -62,15 +84,49 @@ function StudentRegister() {
     // For mobile number: allow only numbers and max 10 characters
     if (name === "mobileNo") {
       updatedValue = value.replace(/\D/g, "").slice(0, 10);
+    } else if (name === "enrollmentNo") {
+      updatedValue = sanitizeEnrollmentSeriesInput(value, enrollmentPrefix);
+    }
+
+    let nextAcademicYear = student.academicYear;
+    let nextSem = student.sem;
+    if (name === "department") {
+      nextAcademicYear = remapAcademicYearForDepartment(student.academicYear, updatedValue);
+      const allowedSems = getSemesterOptions(updatedValue);
+      if (!allowedSems.includes(student.sem)) {
+        nextSem = "";
+      }
+    } else if (name === "academicYear") {
+      nextAcademicYear = updatedValue;
     }
 
     setStudent((prev) => ({
       ...prev,
       [name]: updatedValue,
+      ...(name === "department" ? { academicYear: nextAcademicYear, sem: nextSem } : {}),
     }));
 
     // Clear server error when user makes edits
     if (serverError) setServerError("");
+
+    // Re-validate dependent fields when department or academicYear changes
+    if (name === "department") {
+      setErrors((prev) => ({
+        ...prev,
+        ...(touched.department ? { department: validateField("department", updatedValue, nextAcademicYear, updatedValue) } : {}),
+        ...(touched.sem ? { sem: validateField("sem", nextSem, nextAcademicYear, updatedValue) } : {}),
+        ...(touched.academicYear ? { academicYear: validateField("academicYear", nextAcademicYear, nextAcademicYear, updatedValue) } : {}),
+        ...(touched.enrollmentNo ? { enrollmentNo: validateField("enrollmentNo", student.enrollmentNo, nextAcademicYear, updatedValue) } : {}),
+      }));
+      return;
+    }
+
+    if (name === "academicYear" && touched.enrollmentNo) {
+      setErrors((prev) => ({
+        ...prev,
+        enrollmentNo: validateField("enrollmentNo", student.enrollmentNo, updatedValue, student.department),
+      }));
+    }
 
     // Validate if the field was already touched
     if (touched[name]) {
@@ -85,12 +141,21 @@ function StudentRegister() {
   // Handle blur to trigger validation when user leaves field
   const handleBlur = (e) => {
     const { name, value } = e.target;
+    let finalValue = value;
+
+    if (name === "enrollmentNo") {
+      finalValue = formatEnrollmentSeriesOnBlur(value);
+      if (finalValue !== value) {
+        setStudent((prev) => ({ ...prev, enrollmentNo: finalValue }));
+      }
+    }
+
     setTouched((prev) => ({
       ...prev,
       [name]: true,
     }));
 
-    const fieldError = validateField(name, value);
+    const fieldError = validateField(name, finalValue);
     setErrors((prev) => ({
       ...prev,
       [name]: fieldError,
@@ -101,10 +166,16 @@ function StudentRegister() {
   const validateAll = () => {
     const newErrors = {};
     const newTouched = {};
+    const paddedSeries = formatEnrollmentSeriesOnBlur(student.enrollmentNo);
+
+    if (paddedSeries !== student.enrollmentNo) {
+      setStudent((prev) => ({ ...prev, enrollmentNo: paddedSeries }));
+    }
 
     Object.keys(student).forEach((key) => {
       newTouched[key] = true;
-      const errorMsg = validateField(key, student[key]);
+      const valueToCheck = key === "enrollmentNo" ? paddedSeries : student[key];
+      const errorMsg = validateField(key, valueToCheck);
       if (errorMsg) {
         newErrors[key] = errorMsg;
       }
@@ -132,13 +203,19 @@ function StudentRegister() {
 
     setLoading(true);
 
+    const fullEnrollmentNo = buildFullEnrollmentNo(enrollmentPrefix, student.enrollmentNo);
+    const payload = {
+      ...student,
+      enrollmentNo: fullEnrollmentNo,
+    };
+
     try {
       const response = await fetch("http://localhost:8081/student/register", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(student),
+        body: JSON.stringify(payload),
       });
 
       const data = await response.json().catch(() => null);
@@ -305,7 +382,12 @@ function StudentRegister() {
 
         {/* SEMESTER */}
         <div className="form-field-group">
-          <label htmlFor="sem">Semester</label>
+          <label htmlFor="sem">
+            Semester{" "}
+            <span className="char-count">
+              {student.department ? `Sem 1 – Sem ${maxSemester}` : "Depends on Department"}
+            </span>
+          </label>
           <select
             id="sem"
             name="sem"
@@ -313,13 +395,18 @@ function StudentRegister() {
             onChange={handleChange}
             onBlur={handleBlur}
             className={touched.sem && errors.sem ? "input-error" : ""}
+            aria-invalid={Boolean(touched.sem && errors.sem)}
+            disabled={!student.department}
             required
           >
-            <option value="">Select Semester</option>
-            <option value="Sem 1">Sem 1</option>
-            <option value="Sem 2">Sem 2</option>
-            <option value="Sem 3">Sem 3</option>
-            <option value="Sem 4">Sem 4</option>
+            <option value="">
+              {student.department ? "Select Semester" : "Select Department first"}
+            </option>
+            {semesterOptions.map((semOption) => (
+              <option key={semOption} value={semOption}>
+                {semOption}
+              </option>
+            ))}
           </select>
           {touched.sem && errors.sem && (
             <span className="field-error" id="sem-error">
@@ -330,7 +417,19 @@ function StudentRegister() {
 
         {/* ACADEMIC YEAR */}
         <div className="form-field-group">
-          <label htmlFor="academicYear">Academic Year</label>
+          <label htmlFor="academicYear">
+            Academic Year{" "}
+            <span className="char-count">
+              {student.department ? `${departmentDuration}-Year Period` : "Depends on Department"}
+            </span>
+          </label>
+          <span id="academicYear-hint" className="enrollment-hint">
+            {student.department
+              ? student.department === "BCA"
+                ? "BCA uses a 3-year academic period (e.g. 2025-2028)."
+                : `${student.department} uses a 2-year academic period (e.g. 2025-2027).`
+              : "Select Department above to load valid academic year periods."}
+          </span>
           <select
             id="academicYear"
             name="academicYear"
@@ -338,14 +437,23 @@ function StudentRegister() {
             onChange={handleChange}
             onBlur={handleBlur}
             className={touched.academicYear && errors.academicYear ? "input-error" : ""}
+            aria-invalid={Boolean(touched.academicYear && errors.academicYear)}
+            aria-describedby={
+              touched.academicYear && errors.academicYear
+                ? "academicYear-hint academicYear-error"
+                : "academicYear-hint"
+            }
+            disabled={!student.department}
             required
           >
-            <option value="">Select Academic Year</option>
-            <option value="2023-2025">2023-2025</option>
-            <option value="2024-2026">2024-2026</option>
-            <option value="2025-2027">2025-2027</option>
-            <option value="2026-2028">2026-2028</option>
-            <option value="2027-2029">2027-2029</option>
+            <option value="">
+              {student.department ? "Select Academic Year" : "Select Department first"}
+            </option>
+            {academicYearOptions.map((yearRange) => (
+              <option key={yearRange} value={yearRange}>
+                {yearRange}
+              </option>
+            ))}
           </select>
           {touched.academicYear && errors.academicYear && (
             <span className="field-error" id="academicYear-error">
@@ -356,18 +464,53 @@ function StudentRegister() {
 
         {/* ENROLLMENT NUMBER */}
         <div className="form-field-group">
-          <label htmlFor="enrollmentNo">Enrollment Number</label>
-          <input
-            id="enrollmentNo"
-            type="text"
-            name="enrollmentNo"
-            placeholder="Enter Enrollment Number"
-            value={student.enrollmentNo}
-            onChange={handleChange}
-            onBlur={handleBlur}
-            className={touched.enrollmentNo && errors.enrollmentNo ? "input-error" : ""}
-            required
-          />
+          <label htmlFor="enrollmentNo">
+            Enrollment Number{" "}
+            <span className="char-count">
+              {enrollmentPrefix ? `${enrollmentPrefix} + Series` : "AcademicYear-CI-2110"}
+            </span>
+          </label>
+          <span id="enrollmentNo-hint" className="enrollment-hint">
+            {enrollmentPrefix
+              ? `Fixed prefix ${enrollmentPrefix} is applied automatically. Enter your roll series (e.g. 001, 093, 117).`
+              : "Select Academic Year above to generate the prefix (e.g. 26CI2110)."}
+          </span>
+          <div
+            className={`enrollment-input-wrap ${
+              touched.enrollmentNo && errors.enrollmentNo ? "input-error" : ""
+            }`}
+          >
+            <span className="enrollment-prefix-badge" aria-hidden="true">
+              {enrollmentPrefix || "YYCI2110"}
+            </span>
+            <input
+              id="enrollmentNo"
+              type="text"
+              name="enrollmentNo"
+              inputMode="numeric"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={6}
+              placeholder={enrollmentPrefix ? "e.g. 001, 093, 117" : "Select Academic Year first"}
+              value={student.enrollmentNo}
+              onChange={handleChange}
+              onBlur={handleBlur}
+              aria-invalid={Boolean(touched.enrollmentNo && errors.enrollmentNo)}
+              aria-describedby={
+                touched.enrollmentNo && errors.enrollmentNo
+                  ? "enrollmentNo-hint enrollmentNo-error"
+                  : "enrollmentNo-hint"
+              }
+              disabled={!enrollmentPrefix}
+              required
+            />
+          </div>
+          {enrollmentPrefix && student.enrollmentNo && (
+            <span className="enrollment-preview">
+              Full Enrollment No: <strong>{buildFullEnrollmentNo(enrollmentPrefix, student.enrollmentNo)}</strong>
+            </span>
+          )}
           {touched.enrollmentNo && errors.enrollmentNo && (
             <span className="field-error" id="enrollmentNo-error">
               {errors.enrollmentNo}

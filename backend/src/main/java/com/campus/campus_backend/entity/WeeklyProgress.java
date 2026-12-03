@@ -31,9 +31,27 @@ public class WeeklyProgress {
 
     private String fileName;
 
+    private java.time.LocalDateTime submittedAt;
+
+    private java.time.LocalDateTime updatedAt;
+
     @ManyToOne
     @JoinColumn(name = "student_id", nullable = false)
     private Student student;
+
+    @PrePersist
+    protected void onCreate() {
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        if (submittedAt == null) {
+            submittedAt = now;
+        }
+        updatedAt = now;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = java.time.LocalDateTime.now();
+    }
 
 
     // Getters and Setters
@@ -116,6 +134,22 @@ public class WeeklyProgress {
 
     public void setFileName(String fileName) {
         this.fileName = fileName;
+    }
+
+    public java.time.LocalDateTime getSubmittedAt() {
+        return submittedAt;
+    }
+
+    public void setSubmittedAt(java.time.LocalDateTime submittedAt) {
+        this.submittedAt = submittedAt;
+    }
+
+    public java.time.LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(java.time.LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
     }
 
     public Student getStudent() {

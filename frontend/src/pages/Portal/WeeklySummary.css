@@ -1,31 +1,61 @@
 /* ============================================================
    INSTITUTIONAL PROJECT PROGRESS REPORT STYLESHEET
-   Matches exact official format from Sardar Vallabhbhai Global University
+   Sardar Vallabhbhai Global University (SVGU)
+   Optimized for Student Portal integration, screen preview,
+   html2pdf.js generation, and browser printing.
    ============================================================ */
 
-.weekly-summary-page {
-  padding: 24px;
-  background-color: #f1f5f9;
-  min-height: 100vh;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Helvetica Neue", Arial, sans-serif;
-  color: #000000;
+:root {
+  --ws-font-ui: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --ws-font-doc: 'Times New Roman', Times, "Liberation Serif", Georgia, serif;
+  --ws-primary: #1e3a8a;
+  --ws-primary-hover: #1d4ed8;
+  --ws-primary-active: #1e40af;
+  --ws-accent: #2563eb;
+  --ws-success: #059669;
+  --ws-success-hover: #047857;
+  --ws-text-main: #0f172a;
+  --ws-text-muted: #64748b;
+  --ws-border-ui: #e2e8f0;
+  --ws-card-bg: #ffffff;
+  --ws-paper-shadow: 0 10px 30px rgba(15, 23, 42, 0.08), 0 2px 8px rgba(15, 23, 42, 0.04);
+  --ws-doc-width: 794px;
 }
 
-/* Breadcrumb & Action bar */
+/* Base Page inside Student Portal */
+.weekly-summary-page {
+  width: 100%;
+  max-width: 1050px;
+  margin: 0 auto;
+  padding: 0 0 40px 0;
+  background: transparent;
+  color: var(--ws-text-main);
+  font-family: var(--ws-font-ui);
+  box-sizing: border-box;
+}
+
+/* ============================================================
+   TOP NAVIGATION & ACTIONS BAR
+   ============================================================ */
+
 .summary-nav-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 16px;
   background: #ffffff;
-  padding: 14px 20px;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  padding: 14px 22px;
+  border-radius: 14px;
+  border: 1px solid var(--ws-border-ui);
+  box-shadow: 0 2px 10px rgba(23, 59, 99, 0.04);
 }
 
 .summary-breadcrumbs {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   font-size: 14px;
 }
@@ -33,98 +63,160 @@
 .back-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: #2563eb;
+  gap: 7px;
+  color: var(--ws-accent);
   text-decoration: none;
   font-weight: 600;
-  transition: color 0.2s ease;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #eff6ff;
+  transition: all 0.2s ease;
 }
 
 .back-link:hover {
-  color: #1d4ed8;
-  text-decoration: underline;
+  background: #dbeafe;
+  color: var(--ws-primary-hover);
+  transform: translateX(-2px);
 }
 
 .crumb-sep {
   color: #94a3b8;
+  font-size: 13px;
 }
 
 .crumb-current {
-  color: #475569;
+  color: #334155;
   font-weight: 600;
 }
 
 .summary-top-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .action-btn-secondary {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 16px;
+  padding: 9px 16px;
   background-color: #f8fafc;
   color: #334155;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 13.5px;
+  font-family: inherit;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .action-btn-secondary:hover:not(:disabled) {
   background-color: #e2e8f0;
+  color: #0f172a;
+  border-color: #94a3b8;
 }
 
 .action-btn-primary {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 18px;
-  background: #2563eb;
+  padding: 9px 18px;
   color: #ffffff;
   border: none;
   border-radius: 8px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 13.5px;
+  font-family: inherit;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .download-btn {
   background: linear-gradient(135deg, #059669 0%, #047857 100%);
-  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
+  box-shadow: 0 3px 10px rgba(5, 150, 105, 0.25);
 }
 
 .download-btn:hover:not(:disabled) {
   background: linear-gradient(135deg, #047857 0%, #065f46 100%);
   transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(5, 150, 105, 0.35);
 }
 
 .print-btn {
   background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
 }
 
 .print-btn:hover:not(:disabled) {
   background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
   transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(37, 99, 235, 0.35);
+}
+
+.action-btn-primary:active:not(:disabled),
+.action-btn-secondary:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.action-btn-primary:disabled,
+.action-btn-secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
 }
 
 .spin-icon {
-  animation: spin 1s linear infinite;
+  animation: ws-spin 1s linear infinite;
 }
 
-@keyframes spin {
+@keyframes ws-spin {
   100% {
     transform: rotate(360deg);
   }
 }
 
-/* Spinner */
+/* Status / Helper Banner */
+.summary-status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+  border: 1px solid #bbf7d0;
+  border-radius: 12px;
+  padding: 12px 18px;
+  margin-bottom: 24px;
+}
+
+.status-banner-content {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.status-banner-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background: #15803d;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.status-banner-text {
+  font-size: 13.5px;
+  color: #166534;
+  font-weight: 500;
+}
+
+/* Spinner & Loading */
 .summary-loading-container {
   display: flex;
   flex-direction: column;
@@ -132,51 +224,69 @@
   justify-content: center;
   padding: 80px 20px;
   background: #ffffff;
-  border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  border-radius: 14px;
+  border: 1px solid var(--ws-border-ui);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
 }
 
 .summary-spinner {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border: 4px solid #e2e8f0;
-  border-top-color: #2563eb;
+  border-top-color: var(--ws-accent);
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-  margin-bottom: 12px;
+  animation: ws-spin 0.8s linear infinite;
+  margin-bottom: 14px;
+}
+
+.summary-loading-container p {
+  font-size: 15px;
+  color: #475569;
+  font-weight: 500;
 }
 
 /* ============================================================
-   A4 PDF DOCUMENT FORMAT
+   A4 PREVIEW SCROLL CONTAINER & DOCUMENT SHEETS
    ============================================================ */
 
-.pdf-document-wrapper {
-  width: 794px;
-  max-width: 100%;
-  margin: 0 auto 40px auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
+.pdf-preview-scroll-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  padding-bottom: 20px;
+  -webkit-overflow-scrolling: touch;
 }
 
+.pdf-document-wrapper {
+  width: 100%;
+  max-width: var(--ws-doc-width);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+/* Single A4 Page Sheet on Screen */
 .pdf-page {
   position: relative;
   background: #ffffff;
-  width: 794px;
-  height: 1120px;
-  max-height: 1120px;
-  padding: 34px 40px 30px 40px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-  border-radius: 4px;
+  width: 100%;
+  max-width: var(--ws-doc-width);
+  min-height: 1080px;
+  height: auto;
+  padding: 38px 44px 32px 44px;
+  box-shadow: var(--ws-paper-shadow);
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  margin: 0 auto 24px auto;
-  page-break-inside: avoid;
-  break-inside: avoid;
+  margin: 0 auto;
+  color: #000000;
+  font-family: var(--ws-font-doc);
+  overflow: visible;
 }
 
+/* Page Break hints */
 .pdf-page-1 {
   page-break-after: avoid;
   break-after: avoid;
@@ -187,24 +297,300 @@
   break-before: page;
   page-break-after: avoid;
   break-after: avoid;
-  margin-bottom: 0;
 }
 
-/* Specific export mode activated during PDF download */
+/* ============================================================
+   SVGU WATERMARK OVERLAY
+   ============================================================ */
+
+.pdf-watermark-overlay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.08;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+  text-align: center;
+  width: 100%;
+}
+
+.watermark-emblem {
+  width: 210px;
+  height: 210px;
+  margin-bottom: 12px;
+}
+
+.watermark-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.watermark-name-text {
+  font-family: var(--ws-font-doc);
+  font-size: 36px;
+  font-weight: 800;
+  color: #1e3a8a;
+  letter-spacing: 1px;
+  line-height: 1.15;
+  display: flex;
+  flex-direction: column;
+}
+
+.watermark-abbr {
+  font-family: var(--ws-font-doc);
+  font-size: 50px;
+  font-weight: 900;
+  color: #dc2626;
+  letter-spacing: 6px;
+  margin-top: 6px;
+}
+
+/* ============================================================
+   REPORT CONTENT & TYPOGRAPHY
+   ============================================================ */
+
+.report-main-title {
+  text-align: center;
+  font-family: var(--ws-font-doc);
+  font-size: 21px;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: #000000;
+  margin: 0 0 28px 0;
+  position: relative;
+  z-index: 2;
+  letter-spacing: 0.5px;
+}
+
+.report-section-block {
+  margin-bottom: 26px;
+  position: relative;
+  z-index: 2;
+}
+
+.section-title-heading {
+  font-family: var(--ws-font-doc);
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #000000;
+  margin: 0 0 14px 0;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+/* Section 1: Info Lines (underline only under value, clean label) */
+.info-fields-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-left: 4px;
+  margin-right: 4px;
+}
+
+.info-line-row {
+  display: flex;
+  align-items: baseline;
+  position: relative;
+  width: 100%;
+  min-height: 24px;
+  gap: 8px;
+}
+
+.info-field-label {
+  font-family: var(--ws-font-doc);
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #000000;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.info-field-value {
+  font-family: var(--ws-font-doc);
+  font-size: 14px;
+  color: #111827;
+  padding: 0 6px 2px 6px;
+  font-weight: 600;
+  flex: 1;
+  border-bottom: 1.2px solid #000000;
+  min-height: 20px;
+  word-break: break-word;
+}
+
+.info-field-underline {
+  display: none;
+}
+
+/* ============================================================
+   INSTITUTIONAL TABLES (Section 2 & Section 3)
+   ============================================================ */
+
+.institutional-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--ws-font-doc);
+  font-size: 12.5px;
+  color: #000000;
+  background: transparent;
+  border: 1.5px solid #000000;
+  margin-top: 6px;
+  position: relative;
+  z-index: 2;
+  table-layout: fixed;
+  word-break: break-word;
+}
+
+.institutional-table th,
+.institutional-table td {
+  border: 1px solid #000000;
+  padding: 7px 8px;
+  vertical-align: middle;
+  line-height: 1.35;
+  box-sizing: border-box;
+}
+
+.institutional-table th {
+  background-color: #fafafa;
+  font-weight: 800;
+  text-align: center;
+  color: #000000;
+  font-size: 12px;
+  letter-spacing: 0.2px;
+}
+
+/* Section 2: Member Details Table */
+.member-details-table td {
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+
+/* Section 3: Progress Sessions Table */
+.progress-sessions-table th {
+  padding: 6px 4px;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.progress-sessions-table td {
+  padding: 6px 6px;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.goal-cell-text {
+  font-size: 11px;
+  line-height: 1.3;
+  color: #000000;
+  font-weight: 500;
+}
+
+.work-cell-text {
+  font-size: 11px;
+  line-height: 1.3;
+  color: #111827;
+  font-weight: 500;
+  white-space: pre-line;
+}
+
+.feedback-cell-text {
+  font-size: 10.5px;
+  line-height: 1.25;
+  color: #1e293b;
+  font-style: italic;
+}
+
+.text-center {
+  text-align: center;
+}
+
+.font-bold {
+  font-weight: 800;
+}
+
+.status-cell {
+  font-weight: 700;
+  font-size: 10.5px;
+  color: #047857;
+}
+
+.sign-mark-cell {
+  font-size: 15px;
+}
+
+.cursive-sign {
+  font-family: 'Brush Script MT', 'Dancing Script', 'Segoe Script', cursive, serif;
+  font-size: 18px;
+  color: #1e3a8a;
+  display: inline-block;
+  user-select: none;
+}
+
+.multi-sign-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #1e3a8a;
+}
+
+.faculty-sign-mark {
+  font-size: 14px;
+  color: #1e3a8a;
+  display: inline-block;
+}
+
+/* Page Footers */
+.pdf-page-footer {
+  margin-top: auto;
+  text-align: center;
+  padding-top: 18px;
+  font-family: var(--ws-font-doc);
+  font-size: 11.5px;
+  color: #000000;
+  position: relative;
+  z-index: 2;
+}
+
+.pdf-page-footer strong {
+  font-weight: 800;
+}
+
+/* ============================================================
+   PDF EXPORT MODE (Strictly 2 Pages for html2pdf.js)
+   ============================================================ */
+
 .pdf-export-mode {
   width: 794px !important;
+  min-width: 794px !important;
+  max-width: 794px !important;
   margin: 0 !important;
   padding: 0 !important;
   gap: 0 !important;
+  background: #ffffff !important;
 }
 
 .pdf-export-mode .pdf-page {
   margin: 0 !important;
   box-shadow: none !important;
+  border: none !important;
   border-radius: 0 !important;
   width: 794px !important;
+  min-width: 794px !important;
+  max-width: 794px !important;
   height: 1120px !important;
+  min-height: 1120px !important;
   max-height: 1120px !important;
+  padding: 34px 40px 30px 40px !important;
   overflow: hidden !important;
   page-break-inside: avoid !important;
   break-inside: avoid !important;
@@ -222,229 +608,8 @@
   break-after: avoid !important;
 }
 
-/* SVGU Watermark Overlay */
-.pdf-watermark-overlay {
-  position: absolute;
-  top: 45%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  opacity: 0.12;
-  pointer-events: none;
-  user-select: none;
-  z-index: 1;
-  text-align: center;
-}
-
-.watermark-emblem {
-  width: 220px;
-  height: 220px;
-  margin-bottom: 12px;
-}
-
-.watermark-svg {
-  width: 100%;
-  height: 100%;
-}
-
-.watermark-name-text {
-  font-family: "Times New Roman", Times, serif;
-  font-size: 38px;
-  font-weight: 800;
-  color: #1e3a8a;
-  letter-spacing: 1px;
-  line-height: 1.15;
-  display: flex;
-  flex-direction: column;
-}
-
-.watermark-abbr {
-  font-family: "Times New Roman", Times, serif;
-  font-size: 52px;
-  font-weight: 900;
-  color: #dc2626;
-  letter-spacing: 6px;
-  margin-top: 8px;
-}
-
-/* Document Title */
-.report-main-title {
-  text-align: center;
-  font-family: "Times New Roman", Times, serif;
-  font-size: 21px;
-  font-weight: 800;
-  text-decoration: underline;
-  color: #000000;
-  margin: 0 0 28px 0;
-  position: relative;
-  z-index: 2;
-}
-
-/* Section Blocks */
-.report-section-block {
-  margin-bottom: 28px;
-  position: relative;
-  z-index: 2;
-}
-
-.section-title-heading {
-  font-family: "Times New Roman", Times, serif;
-  font-size: 15px;
-  font-weight: 800;
-  color: #000000;
-  margin: 0 0 14px 0;
-  text-transform: uppercase;
-}
-
-/* Section 1: Info Lines (with underlines matching template) */
-.info-fields-container {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-left: 8px;
-}
-
-.info-line-row {
-  display: flex;
-  align-items: flex-end;
-  position: relative;
-  width: 100%;
-  min-height: 24px;
-}
-
-.info-field-label {
-  font-family: "Times New Roman", Times, serif;
-  font-size: 13.5px;
-  font-weight: 800;
-  color: #000000;
-  white-space: nowrap;
-  margin-right: 8px;
-}
-
-.info-field-value {
-  font-family: "Times New Roman", Times, serif;
-  font-size: 14px;
-  color: #111827;
-  padding: 0 8px;
-  z-index: 2;
-  font-weight: 600;
-}
-
-.info-field-underline {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background-color: #6b7280;
-  z-index: 1;
-}
-
-/* ============================================================
-   INSTITUTIONAL TABLES (Exact format from Image 2)
-   ============================================================ */
-
-.institutional-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-family: "Times New Roman", Times, serif;
-  font-size: 13px;
-  color: #000000;
-  background: transparent;
-  border: 1.5px solid #000000;
-  margin-top: 6px;
-  position: relative;
-  z-index: 2;
-}
-
-.institutional-table th,
-.institutional-table td {
-  border: 1px solid #000000;
-  padding: 8px 8px;
-  vertical-align: middle;
-  line-height: 1.35;
-}
-
-.institutional-table th {
-  background-color: #ffffff;
-  font-weight: 800;
-  text-align: center;
-  color: #000000;
-  font-size: 12.5px;
-}
-
-.member-details-table td {
-  padding: 8px 8px;
-}
-
-.progress-sessions-table th,
-.progress-sessions-table td {
-  padding: 5.5px 5px;
-  font-size: 11px;
-}
-
-.goal-cell-text {
-  font-size: 11px;
-  line-height: 1.25;
-  color: #000000;
-}
-
-.work-cell-text {
-  font-size: 11px;
-  line-height: 1.25;
-  color: #111827;
-  font-weight: 500;
-}
-
-.feedback-cell-text {
-  font-size: 10.5px;
-  line-height: 1.2;
-  color: #374151;
-  font-style: italic;
-}
-
-.text-center {
-  text-align: center;
-}
-
-.font-bold {
-  font-weight: 800;
-}
-
-.sign-mark-cell {
-  font-size: 15px;
-}
-
-.multi-sign-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.faculty-sign-mark {
-  font-size: 13px;
-  color: #1e3a8a;
-}
-
-/* Page Footers */
-.pdf-page-footer {
-  margin-top: auto;
-  text-align: center;
-  padding-top: 16px;
-  font-family: "Times New Roman", Times, serif;
-  font-size: 11px;
-  color: #000000;
-  position: relative;
-  z-index: 2;
-}
-
-.pdf-page-footer strong {
-  font-weight: 800;
+.pdf-export-mode .institutional-table th {
+  background-color: #ffffff !important;
 }
 
 /* ============================================================
@@ -457,40 +622,67 @@
     margin: 0;
   }
 
+  /* Hide Student Portal navigation and outer UI */
+  .sidebar,
+  .topbar,
+  .stu-sidebar-header,
+  .stu-sidebar-menu,
+  .summary-nav-header,
+  .summary-status-banner,
+  .no-print,
+  header,
+  nav,
+  aside {
+    display: none !important;
+  }
+
+  html,
   body {
     background: #ffffff !important;
     color: #000000 !important;
     padding: 0 !important;
     margin: 0 !important;
+    width: 100% !important;
+    height: auto !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
 
-  .weekly-summary-page {
-    background: #ffffff !important;
+  .portal,
+  .main,
+  .content,
+  .weekly-summary-page,
+  .pdf-preview-scroll-wrapper {
+    margin: 0 !important;
     padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
     min-height: auto !important;
-  }
-
-  .no-print {
-    display: none !important;
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
   }
 
   .pdf-document-wrapper {
     width: 794px !important;
     max-width: 100% !important;
-    margin: 0 !important;
+    margin: 0 auto !important;
     padding: 0 !important;
     gap: 0 !important;
   }
 
   .pdf-page {
     box-shadow: none !important;
+    border: none !important;
     border-radius: 0 !important;
-    margin: 0 !important;
+    margin: 0 auto !important;
     padding: 34px 40px 30px 40px !important;
     width: 794px !important;
+    min-width: 794px !important;
+    max-width: 794px !important;
     height: 1120px !important;
+    min-height: 1120px !important;
     max-height: 1120px !important;
     overflow: hidden !important;
     page-break-inside: avoid !important;
@@ -518,7 +710,62 @@
     border: 1px solid #000000 !important;
   }
 
+  .institutional-table th {
+    background-color: #ffffff !important;
+  }
+
   .pdf-watermark-overlay {
-    opacity: 0.1 !important;
+    opacity: 0.07 !important;
+  }
+}
+
+/* ============================================================
+   RESPONSIVE DESIGN (Tablets & Mobile)
+   ============================================================ */
+
+@media (max-width: 850px) {
+  .summary-nav-header {
+    padding: 14px 18px;
+    gap: 12px;
+  }
+
+  .pdf-preview-scroll-wrapper {
+    padding-bottom: 16px;
+  }
+
+  .pdf-document-wrapper {
+    min-width: 750px;
+  }
+}
+
+@media (max-width: 640px) {
+  .summary-nav-header {
+    padding: 12px 14px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .summary-breadcrumbs {
+    font-size: 13px;
+  }
+
+  .summary-top-actions {
+    width: 100%;
+    justify-content: stretch;
+    gap: 8px;
+  }
+
+  .action-btn-secondary,
+  .action-btn-primary {
+    flex: 1;
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 12.5px;
+  }
+
+  .status-banner-content {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
   }
 }

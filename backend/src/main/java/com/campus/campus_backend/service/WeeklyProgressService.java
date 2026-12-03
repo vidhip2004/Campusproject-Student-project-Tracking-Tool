@@ -3,9 +3,11 @@ package com.campus.campus_backend.service;
 import com.campus.campus_backend.dto.weekly.WeeklyProgressRequestDTO;
 import com.campus.campus_backend.dto.weekly.WeeklyProgressResponseDTO;
 import com.campus.campus_backend.entity.Student;
+import com.campus.campus_backend.entity.SubmitProposal;
 import com.campus.campus_backend.entity.WeeklyProgress;
 import com.campus.campus_backend.entity.WeeklyReview;
 import com.campus.campus_backend.repository.StudentRepository;
+import com.campus.campus_backend.repository.SubmitProposalRepository;
 import com.campus.campus_backend.repository.WeeklyProgressRepository;
 import com.campus.campus_backend.repository.WeeklyReviewRepository;
 
@@ -36,6 +38,9 @@ public class WeeklyProgressService {
 
     @Autowired
     private FileStorageService fileStorageService;
+
+    @Autowired(required = false)
+    private SubmitProposalRepository submitProposalRepository;
 
     // =====================================================
     // STUDENT - SUBMIT OR UPDATE WEEKLY PROGRESS
@@ -121,7 +126,13 @@ public class WeeklyProgressService {
             progress.setFileName("");
         }
 
-        // 9. Save
+        // 9. Timestamps & Save
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        if (progress.getSubmittedAt() == null) {
+            progress.setSubmittedAt(now);
+        }
+        progress.setUpdatedAt(now);
+
         WeeklyProgress saved = weeklyProgressRepository.save(progress);
 
         // 10. Return response with review information
@@ -285,7 +296,19 @@ public class WeeklyProgressService {
             response.setStudentName(progress.getStudent().getFullName());
         }
         response.setWeek(progress.getWeek());
-        response.setProjectTitle(progress.getProjectTitle());
+        String resolvedProjectTitle = progress.getProjectTitle();
+        if ((resolvedProjectTitle == null
+                || resolvedProjectTitle.trim().isEmpty()
+                || "Project".equalsIgnoreCase(resolvedProjectTitle.trim()))
+                && progress.getStudent() != null
+                && submitProposalRepository != null) {
+            resolvedProjectTitle = submitProposalRepository
+                    .findFirstByStudentIdOrderByProposalIdDesc(progress.getStudent().getId())
+                    .map(SubmitProposal::getProjectTitle)
+                    .filter(title -> title != null && !title.trim().isEmpty())
+                    .orElse(resolvedProjectTitle);
+        }
+        response.setProjectTitle(resolvedProjectTitle);
         response.setProgressTitle(progress.getProgressTitle());
         response.setWorkCompleted(progress.getWorkCompleted());
         response.setStatus(progress.getStatus());
@@ -293,6 +316,8 @@ public class WeeklyProgressService {
         response.setChallenges(progress.getChallenges());
         response.setNextPlan(progress.getNextPlan());
         response.setFileName(progress.getFileName());
+        response.setSubmittedAt(progress.getSubmittedAt());
+        response.setUpdatedAt(progress.getUpdatedAt());
 
         if (progress.getProgressId() != null) {
             weeklyReviewRepository.findByProgressId(progress.getProgressId()).ifPresent(review -> {

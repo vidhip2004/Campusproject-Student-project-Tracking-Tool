@@ -137,14 +137,19 @@ public class StudentController {
     // ==============================
 
     @PutMapping("/update/{id}")
-    public StudentProfileResponseDTO updateStudentProfile(
+    public ResponseEntity<?> updateStudentProfile(
             @PathVariable Integer id,
             @RequestBody StudentProfileRequestDTO requestDTO
     ) {
-        return studentService.updateStudent(
-                id,
-                requestDTO
-        );
+        try {
+            return ResponseEntity.ok(
+                    studentService.updateStudent(id, requestDTO)
+            );
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
     }
 
     // ==============================
@@ -200,14 +205,33 @@ public class StudentController {
         List<WeeklyProgress> weeklyList = weeklyProgressRepository.findByStudentId(id);
         dto.setSubmittedWeeklyReports(weeklyList.size());
 
+        int maxSubmittedWeek = weeklyList.stream()
+                .mapToInt(w -> {
+                    if (w.getWeek() == null) return 0;
+                    String digits = w.getWeek().replaceAll("\\D+", "");
+                    return digits.isEmpty() ? 0 : Integer.parseInt(digits);
+                })
+                .max()
+                .orElse(0);
+        int totalWeeks = Math.max(6, maxSubmittedWeek);
+        dto.setTotalWeeklyReports(totalWeeks);
+
         List<StudentDashboardDTO.WeeklyProgressItem> wItems = new ArrayList<>();
-        for (int i = 1; i <= 6; i++) {
+        for (int i = 1; i <= totalWeeks; i++) {
             String weekStr = "W" + i;
             String weekFull = "Week " + i;
-            boolean isSubmitted = weeklyList.stream()
-                    .anyMatch(w -> w.getWeek() != null && 
-                        (w.getWeek().trim().equalsIgnoreCase(weekStr) || w.getWeek().trim().equalsIgnoreCase(weekFull)));
-            wItems.add(new StudentDashboardDTO.WeeklyProgressItem(weekStr, isSubmitted ? 1 : 0, 1));
+            WeeklyProgress match = weeklyList.stream()
+                    .filter(w -> w.getWeek() != null &&
+                            (w.getWeek().trim().equalsIgnoreCase(weekStr) || w.getWeek().trim().equalsIgnoreCase(weekFull)))
+                    .findFirst()
+                    .orElse(null);
+            wItems.add(new StudentDashboardDTO.WeeklyProgressItem(
+                    weekStr,
+                    match != null ? 1 : 0,
+                    1,
+                    match != null && match.getPercentage() != null ? match.getPercentage() : 0,
+                    match != null && match.getStatus() != null ? match.getStatus() : "Not Submitted"
+            ));
         }
         dto.setWeeklyProgressData(wItems);
 
@@ -218,7 +242,10 @@ public class StudentController {
         int projectMarks = marksOpt.map(Marks::getTotalMarks).orElse(0);
         dto.setProjectMarks(projectMarks);
 
-        int completion = (proposal != null ? 20 : 0) + (Math.min(6, weeklyList.size()) * 10) + (finalSub ? 20 : 0);
+        int weeklyPercentSum = weeklyList.stream()
+                .mapToInt(w -> w.getPercentage() != null ? w.getPercentage() : 10)
+                .sum();
+        int completion = (proposal != null ? 20 : 0) + Math.min(60, weeklyPercentSum) + (finalSub ? 20 : 0);
         dto.setProjectCompletion(Math.min(100, completion));
 
         List<String> notifs = new ArrayList<>();

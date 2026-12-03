@@ -10,6 +10,7 @@ import com.campus.campus_backend.repository.MentorAssignmentRepository;
 import com.campus.campus_backend.repository.ReviewProposalRepository;
 import com.campus.campus_backend.repository.StudentRepository;
 import com.campus.campus_backend.repository.SubmitProposalRepository;
+import com.campus.campus_backend.util.EnrollmentUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -150,31 +151,66 @@ public class SubmitProposalService {
             }
         }
 
-        // 9. MEMBER 2 VALIDATION
-        if (requestDTO.getMember2Name() != null && !requestDTO.getMember2Name().trim().isEmpty()) {
-            if (requestDTO.getMember2Enrollment() == null || requestDTO.getMember2Enrollment().trim().isEmpty()) {
-                throw new RuntimeException("Member 2 enrollment number is required.");
+        String leaderPrefix = EnrollmentUtil.derivePrefix(student.getAcademicYear());
+        if (leaderPrefix == null) {
+            leaderPrefix = EnrollmentUtil.extractPrefixFromEnrollment(student.getEnrollmentNo());
+        }
+
+        // 9. MEMBER 2 VALIDATION & ENROLLMENT NORMALIZATION
+        String member2NameClean = requestDTO.getMember2Name() == null ? null : requestDTO.getMember2Name().trim();
+        if (member2NameClean != null && member2NameClean.isEmpty()) member2NameClean = null;
+        String member2EnrollmentClean = requestDTO.getMember2Enrollment() == null ? null : requestDTO.getMember2Enrollment().trim();
+        if (member2EnrollmentClean != null && member2EnrollmentClean.isEmpty()) member2EnrollmentClean = null;
+
+        if (member2NameClean != null && member2EnrollmentClean == null) {
+            throw new RuntimeException("Member 2 enrollment number is required.");
+        }
+        if (member2EnrollmentClean != null) {
+            if (leaderPrefix != null) {
+                try {
+                    member2EnrollmentClean = EnrollmentUtil.normalizeAndValidate(
+                            member2EnrollmentClean,
+                            student.getAcademicYear(),
+                            leaderPrefix
+                    );
+                } catch (IllegalArgumentException ex) {
+                    throw new RuntimeException("Member 2: " + ex.getMessage());
+                }
             }
-            if (requestDTO.getMember2Enrollment().trim().equalsIgnoreCase(student.getEnrollmentNo())) {
+            if (member2EnrollmentClean.equalsIgnoreCase(student.getEnrollmentNo())) {
                 throw new RuntimeException("You cannot add yourself as Member 2.");
             }
         }
 
-        // 10. MEMBER 3 VALIDATION
-        if (requestDTO.getMember3Name() != null && !requestDTO.getMember3Name().trim().isEmpty()) {
-            if (requestDTO.getMember3Enrollment() == null || requestDTO.getMember3Enrollment().trim().isEmpty()) {
-                throw new RuntimeException("Member 3 enrollment number is required.");
+        // 10. MEMBER 3 VALIDATION & ENROLLMENT NORMALIZATION
+        String member3NameClean = requestDTO.getMember3Name() == null ? null : requestDTO.getMember3Name().trim();
+        if (member3NameClean != null && member3NameClean.isEmpty()) member3NameClean = null;
+        String member3EnrollmentClean = requestDTO.getMember3Enrollment() == null ? null : requestDTO.getMember3Enrollment().trim();
+        if (member3EnrollmentClean != null && member3EnrollmentClean.isEmpty()) member3EnrollmentClean = null;
+
+        if (member3NameClean != null && member3EnrollmentClean == null) {
+            throw new RuntimeException("Member 3 enrollment number is required.");
+        }
+        if (member3EnrollmentClean != null) {
+            if (leaderPrefix != null) {
+                try {
+                    member3EnrollmentClean = EnrollmentUtil.normalizeAndValidate(
+                            member3EnrollmentClean,
+                            student.getAcademicYear(),
+                            leaderPrefix
+                    );
+                } catch (IllegalArgumentException ex) {
+                    throw new RuntimeException("Member 3: " + ex.getMessage());
+                }
             }
-            if (requestDTO.getMember3Enrollment().trim().equalsIgnoreCase(student.getEnrollmentNo())) {
+            if (member3EnrollmentClean.equalsIgnoreCase(student.getEnrollmentNo())) {
                 throw new RuntimeException("You cannot add yourself as Member 3.");
             }
         }
 
         // 11. DUPLICATE TEAM MEMBER VALIDATION
-        if (requestDTO.getMember2Enrollment() != null && requestDTO.getMember3Enrollment() != null &&
-                !requestDTO.getMember2Enrollment().trim().isEmpty() &&
-                !requestDTO.getMember3Enrollment().trim().isEmpty() &&
-                requestDTO.getMember2Enrollment().trim().equalsIgnoreCase(requestDTO.getMember3Enrollment().trim())) {
+        if (member2EnrollmentClean != null && member3EnrollmentClean != null &&
+                member2EnrollmentClean.equalsIgnoreCase(member3EnrollmentClean)) {
             throw new RuntimeException("Duplicate team members are not allowed.");
         }
 
@@ -185,10 +221,10 @@ public class SubmitProposalService {
         proposal.setProjectDomain(projectDomain);
         proposal.setTechnologyStack(technologyStack);
         proposal.setOtherTechnology(requestDTO.getOtherTechnology() == null ? null : requestDTO.getOtherTechnology().trim());
-        proposal.setMember2Name(requestDTO.getMember2Name() == null ? null : requestDTO.getMember2Name().trim());
-        proposal.setMember2Enrollment(requestDTO.getMember2Enrollment() == null ? null : requestDTO.getMember2Enrollment().trim());
-        proposal.setMember3Name(requestDTO.getMember3Name() == null ? null : requestDTO.getMember3Name().trim());
-        proposal.setMember3Enrollment(requestDTO.getMember3Enrollment() == null ? null : requestDTO.getMember3Enrollment().trim());
+        proposal.setMember2Name(member2NameClean);
+        proposal.setMember2Enrollment(member2EnrollmentClean);
+        proposal.setMember3Name(member3NameClean);
+        proposal.setMember3Enrollment(member3EnrollmentClean);
         proposal.setProjectDescription(projectDescription);
         proposal.setProposalFile(storedFilePath);
         if (proposal.getStatus() == null || proposal.getStatus().trim().isEmpty() || "CHANGES_REQUESTED".equalsIgnoreCase(proposal.getStatus())) {
@@ -310,24 +346,47 @@ public class SubmitProposalService {
         responseDTO.setMember3Enrollment(proposal.getMember3Enrollment());
         responseDTO.setProjectDescription(proposal.getProjectDescription());
         responseDTO.setProposalFile(proposal.getProposalFile());
-        // Sync guideName from MentorAssignment if currently unassigned
+        // Sync guideName and groupNumber from MentorAssignment if available
+        MentorAssignment ma = null;
+        if (proposal.getStudent() != null) {
+            ma = mentorAssignmentRepository.findByStudent_Id(proposal.getStudent().getId()).stream().findFirst().orElse(null);
+        }
+        if (ma == null && proposal.getProposalId() != null) {
+            ma = mentorAssignmentRepository.findByGroupNumber(proposal.getProposalId()).orElse(null);
+        }
+        if (ma == null && proposal.getProjectTitle() != null) {
+            ma = mentorAssignmentRepository.findFirstByProject(proposal.getProjectTitle()).orElse(null);
+        }
+
         String guideName = proposal.getGuideName();
-        if (guideName == null || guideName.trim().isEmpty() || guideName.equalsIgnoreCase("Not Assigned")) {
-            MentorAssignment ma = null;
-            if (proposal.getStudent() != null) {
-                ma = mentorAssignmentRepository.findByStudent_Id(proposal.getStudent().getId()).stream().findFirst().orElse(null);
-            }
-            if (ma == null && proposal.getProposalId() != null) {
-                ma = mentorAssignmentRepository.findByGroupNumber(proposal.getProposalId()).orElse(null);
-            }
-            if (ma == null && proposal.getProjectTitle() != null) {
-                ma = mentorAssignmentRepository.findFirstByProject(proposal.getProjectTitle()).orElse(null);
-            }
-            if (ma != null && ma.getMentor() != null && !ma.getMentor().trim().isEmpty() && !ma.getMentor().equalsIgnoreCase("Not Assigned")) {
-                guideName = ma.getMentor().trim();
-                proposal.setGuideName(guideName);
-                submitProposalRepository.save(proposal);
-            }
+        if ((guideName == null || guideName.trim().isEmpty() || guideName.equalsIgnoreCase("Not Assigned"))
+                && ma != null && ma.getMentor() != null && !ma.getMentor().trim().isEmpty()
+                && !ma.getMentor().equalsIgnoreCase("Not Assigned")) {
+            guideName = ma.getMentor().trim();
+            proposal.setGuideName(guideName);
+            submitProposalRepository.save(proposal);
+        }
+
+        responseDTO.setGroupNumber(ma != null ? ma.getGroupNumber() : null);
+        if (proposal.getStudent() != null) {
+            Student leader = proposal.getStudent();
+            responseDTO.setLeaderName(leader.getFullName());
+            responseDTO.setLeaderEnrollment(leader.getEnrollmentNo());
+            responseDTO.setLeaderEmail(leader.getEmail());
+            responseDTO.setLeaderMobile(leader.getMobileNo());
+        }
+
+        if (proposal.getMember2Enrollment() != null && !proposal.getMember2Enrollment().trim().isEmpty()) {
+            studentRepository.findByEnrollmentNo(proposal.getMember2Enrollment().trim()).ifPresent(m2 -> {
+                responseDTO.setMember2Email(m2.getEmail());
+                responseDTO.setMember2Mobile(m2.getMobileNo());
+            });
+        }
+        if (proposal.getMember3Enrollment() != null && !proposal.getMember3Enrollment().trim().isEmpty()) {
+            studentRepository.findByEnrollmentNo(proposal.getMember3Enrollment().trim()).ifPresent(m3 -> {
+                responseDTO.setMember3Email(m3.getEmail());
+                responseDTO.setMember3Mobile(m3.getMobileNo());
+            });
         }
 
         responseDTO.setGuideName(guideName != null && !guideName.trim().isEmpty() ? guideName : "Not Assigned");

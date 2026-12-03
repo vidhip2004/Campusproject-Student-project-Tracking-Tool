@@ -5,6 +5,8 @@ import {
   validateEmail,
   validatePhone,
   validateFullName,
+  getDobBounds,
+  validateDateOfBirth,
 } from "../../utils/validation";
 import {
   getStoredStudent,
@@ -95,6 +97,8 @@ function Profile() {
     };
   }, []);
 
+  const { minDob, maxDob } = getDobBounds();
+
   const validateField = (name, value) => {
     switch (name) {
       case "fullName":
@@ -103,6 +107,8 @@ function Profile() {
         return validateEmail(value);
       case "mobileNo":
         return validatePhone(value);
+      case "dateOfBirth":
+        return validateDateOfBirth(value);
       default:
         return "";
     }
@@ -145,11 +151,12 @@ function Profile() {
     const nameErr = validateFullName(editData.fullName);
     const emailErr = validateEmail(editData.email);
     const phoneErr = validatePhone(editData.mobileNo);
+    const dobErr = validateDateOfBirth(editData.dateOfBirth);
 
-    setTouched({ fullName: true, email: true, mobileNo: true });
-    setErrors({ fullName: nameErr, email: emailErr, mobileNo: phoneErr });
+    setTouched({ fullName: true, email: true, mobileNo: true, dateOfBirth: true });
+    setErrors({ fullName: nameErr, email: emailErr, mobileNo: phoneErr, dateOfBirth: dobErr });
 
-    if (nameErr || emailErr || phoneErr) {
+    if (nameErr || emailErr || phoneErr || dobErr) {
       alert("Please fix the validation errors before saving.");
       return;
     }
@@ -198,7 +205,8 @@ function Profile() {
         setTouched({});
         setIsEditing(false);
       } else {
-        const errMsg = await response.text().catch(() => "");
+        const errData = await response.json().catch(() => null);
+        const errMsg = errData?.message || (await response.text().catch(() => ""));
         alert(errMsg || "Failed to update profile!");
       }
     } catch (error) {
@@ -356,13 +364,32 @@ function Profile() {
           <div className="detail-box">
             <h4>Date of Birth</h4>
             {isEditing ? (
-              <input
-                className="edit-input"
-                type="date"
-                name="dateOfBirth"
-                value={editData.dateOfBirth || ""}
-                onChange={handleChange}
-              />
+              <div>
+                {/* <span id="dob-hint" className="dob-hint">
+                  Age must be between 18 and 23 years ({minDob} to {maxDob})
+                </span> */}
+                <input
+                  className={`edit-input ${touched.dateOfBirth && errors.dateOfBirth ? "input-error" : ""}`}
+                  type="date"
+                  name="dateOfBirth"
+                  min={minDob}
+                  max={maxDob}
+                  value={editData.dateOfBirth || ""}
+                  onChange={handleChange}
+                  onBlur={handleBlur}
+                  aria-invalid={Boolean(touched.dateOfBirth && errors.dateOfBirth)}
+                  aria-describedby={
+                    touched.dateOfBirth && errors.dateOfBirth
+                      ? "dob-hint dob-error"
+                      : "dob-hint"
+                  }
+                />
+                {touched.dateOfBirth && errors.dateOfBirth && (
+                  <span className="field-error" id="dob-error">
+                    {errors.dateOfBirth}
+                  </span>
+                )}
+              </div>
             ) : (
               <p>{student?.dateOfBirth || "Not Added"}</p>
             )}
@@ -416,22 +443,30 @@ function Profile() {
         </div>
 
         {/* Buttons */}
-        <div style={{ display: "flex", gap: "12px", marginTop: "30px" }}>
+        <div className="profile-actions">
           {isEditing ? (
             <>
-              <button className="edit-btn" onClick={handleSave}>
+              <button
+                type="button"
+                className="profile-primary-btn"
+                onClick={handleSave}
+              >
                 Save Changes
               </button>
               <button
-                className="edit-btn"
-                style={{ background: "#64748b" }}
+                type="button"
+                className="profile-cancel-btn"
                 onClick={handleCancel}
               >
                 Cancel
               </button>
             </>
           ) : (
-            <button className="edit-btn" onClick={() => setIsEditing(true)}>
+            <button
+              type="button"
+              className="profile-primary-btn"
+              onClick={() => setIsEditing(true)}
+            >
               Edit Profile
             </button>
           )}

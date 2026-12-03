@@ -6,6 +6,7 @@ import {
   FaUserGraduate,
   FaUserTie,
   FaFileAlt,
+  FaCalendarAlt,
   FaSignOutAlt,
   FaUniversity,
 } from "react-icons/fa";
@@ -56,6 +57,13 @@ function AdminSidebar({ sidebarOpen }) {
         <Link to="/admin-dashboard/notifications">
           <FaFileAlt className="icon" />
           <span>Report</span>
+        </Link>
+
+
+        {/* Weekly Reports */}
+        <Link to="/admin-dashboard/weekly-reviews">
+          <FaCalendarAlt className="icon" />
+          <span>Weekly Reports</span>
         </Link>
 
 

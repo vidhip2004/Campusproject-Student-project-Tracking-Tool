@@ -1,10 +1,92 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import "./AssignedStudentToFaculty.css";
 import PdfModal from "../../components/FileViewer/PdfModal";
 import ZipViewerModal from "../../components/FileViewer/ZipViewerModal";
 import SqlViewerModal from "../../components/FileViewer/SqlViewerModal";
 
 const API_URL = "http://localhost:8081/api/faculty-assigned-students";
+const WEEKLY_PROGRESS_URL = "http://localhost:8081/api/weekly-progress";
+
+const DATE_TIME_FORMAT_OPTIONS = {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: true,
+};
+
+const formatSubmissionDateTime = (dateValue) => {
+  if (!dateValue) return "Date unavailable";
+  const raw = String(dateValue).trim();
+  if (!raw) return "Date unavailable";
+
+  if (typeof globalThis.Temporal !== "undefined") {
+    try {
+      const plainDateTime = globalThis.Temporal.PlainDateTime.from(raw);
+      return plainDateTime.toLocaleString(undefined, DATE_TIME_FORMAT_OPTIONS);
+    } catch {
+      // Fall through to Intl.DateTimeFormat if input includes an offset or unexpected format
+    }
+  }
+
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    return "Date unavailable";
+  }
+
+  return new Intl.DateTimeFormat(undefined, DATE_TIME_FORMAT_OPTIONS).format(parsed);
+};
+
+const getWeekStatusClass = (weekStatus) => {
+  const normalized = (weekStatus || "").toLowerCase();
+  if (normalized === "approved") return "week-status-approved";
+  if (normalized === "needs improvement") return "week-status-changes";
+  return "week-status-submitted";
+};
+
+const extractWeekNumber = (weekLabel) => {
+  if (!weekLabel) return Number.MAX_SAFE_INTEGER;
+  const digits = String(weekLabel).replace(/\D+/g, "");
+  return digits ? parseInt(digits, 10) : Number.MAX_SAFE_INTEGER;
+};
+
+const mergeWeeklySubmissions = (dtoSubmissions = [], liveProgressItems = []) => {
+  const byWeek = new Map();
+
+  if (Array.isArray(dtoSubmissions)) {
+    dtoSubmissions.forEach((item) => {
+      const key = (item?.week || "").trim().toLowerCase();
+      if (!key) return;
+      byWeek.set(key, {
+        week: item.week,
+        status: item.status,
+        percentage: item.percentage,
+        submittedAt: item.submittedAt,
+        updatedAt: item.updatedAt,
+      });
+    });
+  }
+
+  if (Array.isArray(liveProgressItems)) {
+    liveProgressItems.forEach((item) => {
+      const key = (item?.week || "").trim().toLowerCase();
+      if (!key) return;
+      const existing = byWeek.get(key) || {};
+      byWeek.set(key, {
+        week: item.week || existing.week,
+        status: item.status || existing.status,
+        percentage: item.percentage ?? existing.percentage,
+        submittedAt: item.submittedAt || existing.submittedAt,
+        updatedAt: item.updatedAt || existing.updatedAt,
+      });
+    });
+  }
+
+  return Array.from(byWeek.values()).toSorted(
+    (a, b) => extractWeekNumber(a.week) - extractWeekNumber(b.week)
+  );
+};
 
 function AssignedStudentToFaculty() {
 
@@ -12,6 +94,7 @@ function AssignedStudentToFaculty() {
   const [search, setSearch] = useState("");
   const [department, setDepartment] = useState("All");
   const [status, setStatus] = useState("All");
+  const [weekFilter, setWeekFilter] = useState("All");
   const [selectedStudent, setSelectedStudent] = useState(null);
 
   const [studentProposal, setStudentProposal] = useState(null);
@@ -23,6 +106,7 @@ function AssignedStudentToFaculty() {
   const [sqlModal, setSqlModal] = useState({ open: false, path: "", title: "" });
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
   const getFacultyInfo = () => {
@@ -34,64 +118,79 @@ function AssignedStudentToFaculty() {
   };
 
   // =====================================================
-  // FETCH ASSIGNED STUDENTS
+  // FETCH ASSIGNED STUDENTS + LIVE WEEKLY SUBMISSIONS
   // =====================================================
 
- const fetchAssignedStudents = async () => {
-  try {
-    setLoading(true);
-    setError("");
+  const fetchAssignedStudents = useCallback(async ({ silent = false } = {}) => {
+    try {
+      if (silent) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setError("");
 
-    const { facultyId, facultyName } = getFacultyInfo();
+      const { facultyId, facultyName } = getFacultyInfo();
 
-    if (!facultyName && !facultyId) {
-      throw new Error(
-        "Faculty information not found. Please login again."
-      );
+      if (!facultyName && !facultyId) {
+        throw new Error(
+          "Faculty information not found. Please login again."
+        );
+      }
+
+      const params = new URLSearchParams();
+      if (facultyId) params.append("facultyId", facultyId);
+      if (facultyName) params.append("facultyName", facultyName);
+      const queryString = params.toString();
+
+      const [studentsRes, weeklyRes] = await Promise.allSettled([
+        fetch(`${API_URL}?${queryString}`),
+        fetch(`${WEEKLY_PROGRESS_URL}?${queryString}`),
+      ]);
+
+      if (studentsRes.status !== "fulfilled" || !studentsRes.value.ok) {
+        const statusCode = studentsRes.status === "fulfilled" ? studentsRes.value.status : "network error";
+        throw new Error(`Failed to load assigned students: ${statusCode}`);
+      }
+
+      const data = await studentsRes.value.json();
+
+      if (!Array.isArray(data)) {
+        throw new Error("Invalid response from server.");
+      }
+
+      let weeklyByStudent = new Map();
+      if (weeklyRes.status === "fulfilled" && weeklyRes.value.ok) {
+        const weeklyData = await weeklyRes.value.json();
+        if (Array.isArray(weeklyData)) {
+          weeklyByStudent = Map.groupBy(
+            weeklyData.filter((w) => w && w.studentId != null),
+            (w) => Number(w.studentId)
+          );
+        }
+      }
+
+      const enrichedStudents = data.map((student) => {
+        const liveItems = weeklyByStudent.get(Number(student.id)) || [];
+        return {
+          ...student,
+          weeklySubmissions: mergeWeeklySubmissions(student.weeklySubmissions, liveItems),
+        };
+      });
+
+      setStudents(enrichedStudents);
+      setSelectedStudent((prev) => {
+        if (!prev) return null;
+        return enrichedStudents.find((s) => s.id === prev.id) || prev;
+      });
+    } catch (err) {
+      console.error("ASSIGNED STUDENTS ERROR:", err);
+      setError(err.message);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
-
-    // ============================================
-    // FETCH ASSIGNED STUDENTS
-    // ============================================
-
-    const params = new URLSearchParams();
-    if (facultyId) params.append("facultyId", facultyId);
-    if (facultyName) params.append("facultyName", facultyName);
-
-    const response = await fetch(
-      `${API_URL}?${params.toString()}`
-    );
-
-    if (!response.ok) {
-      throw new Error(
-        `Failed to load assigned students: ${response.status}`
-      );
-    }
-
-    const data = await response.json();
-
-    console.log("ASSIGNED STUDENTS RESPONSE:", data);
-
-    if (!Array.isArray(data)) {
-      throw new Error(
-        "Invalid response from server."
-      );
-    }
-
-    setStudents(data);
-
-  } catch (err) {
-    console.error(
-      "ASSIGNED STUDENTS ERROR:",
-      err
-    );
-
-    setError(err.message);
-
-  } finally {
-    setLoading(false);
-  }
-};
+  }, []);
 
   const handleOpenStudentModal = async (student) => {
     setSelectedStudent(student);
@@ -137,7 +236,39 @@ function AssignedStudentToFaculty() {
 
   useEffect(() => {
     fetchAssignedStudents();
-  }, []);
+
+    const handleFocusRefresh = () => {
+      fetchAssignedStudents({ silent: true });
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        fetchAssignedStudents({ silent: true });
+      }
+    };
+
+    window.addEventListener("focus", handleFocusRefresh);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener("focus", handleFocusRefresh);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [fetchAssignedStudents]);
+
+  const availableWeeks = useMemo(() => {
+    const weekSet = new Set();
+    students.forEach((student) => {
+      (student.weeklySubmissions || []).forEach((item) => {
+        if (item?.week && item.week.trim()) {
+          weekSet.add(item.week.trim());
+        }
+      });
+    });
+    return Array.from(weekSet).toSorted(
+      (a, b) => extractWeekNumber(a) - extractWeekNumber(b)
+    );
+  }, [students]);
 
 
   // =====================================================
@@ -165,10 +296,17 @@ function AssignedStudentToFaculty() {
       status === "All" ||
       student.status === status;
 
+    const weekMatch =
+      weekFilter === "All" ||
+      (student.weeklySubmissions || []).some(
+        (item) => (item.week || "").trim().toLowerCase() === weekFilter.toLowerCase()
+      );
+
     return (
       searchMatch &&
       departmentMatch &&
-      statusMatch
+      statusMatch &&
+      weekMatch
     );
   });
 
@@ -270,6 +408,28 @@ function AssignedStudentToFaculty() {
 
         </select>
 
+        <select
+          value={weekFilter}
+          onChange={(e) => setWeekFilter(e.target.value)}
+          aria-label="Filter by week submission"
+        >
+          <option value="All">All Weeks</option>
+          {availableWeeks.map((wk) => (
+            <option key={wk} value={wk}>
+              {wk}
+            </option>
+          ))}
+        </select>
+
+        <button
+          type="button"
+          className="refresh-btn"
+          onClick={() => fetchAssignedStudents({ silent: true })}
+          disabled={refreshing || loading}
+        >
+          {refreshing ? "Refreshing..." : "Refresh"}
+        </button>
+
       </div>
 
 
@@ -285,7 +445,12 @@ function AssignedStudentToFaculty() {
 
       ) : (
 
-        <div className="table-container">
+        <div
+          className="table-container"
+          tabIndex={0}
+          role="region"
+          aria-label="Assigned Students Table"
+        >
 
           <table>
 
@@ -303,6 +468,8 @@ function AssignedStudentToFaculty() {
 
                 <th>Progress</th>
 
+                <th>Weekly Submission Dates</th>
+
                 <th>Status</th>
 
                 <th>Action</th>
@@ -319,7 +486,7 @@ function AssignedStudentToFaculty() {
                 <tr>
 
                   <td
-                    colSpan="7"
+                    colSpan="8"
                     style={{
                       textAlign: "center"
                     }}
@@ -331,7 +498,14 @@ function AssignedStudentToFaculty() {
 
               ) : (
 
-                filteredStudents.map((student) => (
+                filteredStudents.map((student) => {
+                  const visibleWeeklySubmissions = (student.weeklySubmissions || []).filter(
+                    (item) =>
+                      weekFilter === "All" ||
+                      (item.week || "").trim().toLowerCase() === weekFilter.toLowerCase()
+                  );
+
+                  return (
 
                   <tr key={student.id}>
 
@@ -369,6 +543,39 @@ function AssignedStudentToFaculty() {
                     </td>
 
 
+                    <td className="weekly-dates-cell">
+                      {visibleWeeklySubmissions.length > 0 ? (
+                        <ul className="weekly-dates-list">
+                          {visibleWeeklySubmissions.map((item, idx) => {
+                            const primaryTimestamp = item.submittedAt || item.updatedAt;
+                            const formatted = formatSubmissionDateTime(primaryTimestamp);
+                            const updatedTooltip =
+                              item.updatedAt && item.submittedAt && item.updatedAt !== item.submittedAt
+                                ? `Submitted: ${formatSubmissionDateTime(item.submittedAt)} | Updated: ${formatSubmissionDateTime(item.updatedAt)}`
+                                : `Submitted: ${formatted}`;
+
+                            return (
+                              <li
+                                key={`${student.id}-${item.week || idx}`}
+                                className="weekly-date-item"
+                                title={updatedTooltip}
+                              >
+                                <span className={`weekly-badge ${getWeekStatusClass(item.status)}`}>
+                                  {item.week || `Week ${idx + 1}`}
+                                </span>
+                                <span className="weekly-timestamp">
+                                  {formatted}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      ) : (
+                        <span className="no-weekly-dates">No submissions yet</span>
+                      )}
+                    </td>
+
+
                     <td>
 
                       <span
@@ -396,7 +603,8 @@ function AssignedStudentToFaculty() {
 
                   </tr>
 
-                ))
+                  );
+                })
 
               )}
 
@@ -465,6 +673,26 @@ function AssignedStudentToFaculty() {
                 {selectedStudent.progress || 0}%
               </div>
 
+            </div>
+
+            <div className="modal-weekly-section">
+              <h4>📅 Week-wise Submission Dates</h4>
+              {Array.isArray(selectedStudent.weeklySubmissions) && selectedStudent.weeklySubmissions.length > 0 ? (
+                <ul className="weekly-dates-list modal-weekly-list">
+                  {selectedStudent.weeklySubmissions.map((item, idx) => (
+                    <li key={`modal-${selectedStudent.id}-${item.week || idx}`} className="weekly-date-item">
+                      <span className={`weekly-badge ${getWeekStatusClass(item.status)}`}>
+                        {item.week || `Week ${idx + 1}`}
+                      </span>
+                      <span className="weekly-timestamp">
+                        {formatSubmissionDateTime(item.submittedAt || item.updatedAt)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="no-weekly-dates">No weekly submissions yet.</p>
+              )}
             </div>
 
             {/* ================================================= */}

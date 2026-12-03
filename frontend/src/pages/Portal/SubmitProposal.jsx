@@ -11,6 +11,14 @@ import {
   FaExclamationTriangle,
 } from "react-icons/fa";
 import { getStoredStudent, getOrRecoverStudent } from "../../utils/studentSession";
+import {
+  getEnrollmentPrefix,
+  extractEnrollmentPrefix,
+  sanitizeEnrollmentSeriesInput,
+  formatEnrollmentSeriesOnBlur,
+  buildFullEnrollmentNo,
+  validateEnrollmentSeries,
+} from "../../utils/validation";
 
 function SubmitProposal() {
   const fileInputRef = useRef(null);
@@ -39,6 +47,7 @@ function SubmitProposal() {
   const [facultyRemarks, setFacultyRemarks] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [teamEnrollmentPrefix, setTeamEnrollmentPrefix] = useState("");
 
   // Helper to extract clean human-readable filename from storage path
   const getCleanFileName = (path) => {
@@ -75,6 +84,10 @@ function SubmitProposal() {
         const studentId = student.id || student.Id;
         const studentName = student.fullName || "";
         const enrollment = student.enrollmentNo || "";
+        const derivedPrefix =
+          getEnrollmentPrefix(student.academicYear) ||
+          extractEnrollmentPrefix(enrollment);
+        setTeamEnrollmentPrefix(derivedPrefix);
 
         setFormData((prev) => ({
           ...prev,
@@ -106,6 +119,13 @@ function SubmitProposal() {
                     .filter(Boolean);
                 }
 
+                const m2Series = derivedPrefix
+                  ? sanitizeEnrollmentSeriesInput(data.member2Enrollment || "", derivedPrefix)
+                  : (data.member2Enrollment || "");
+                const m3Series = derivedPrefix
+                  ? sanitizeEnrollmentSeriesInput(data.member3Enrollment || "", derivedPrefix)
+                  : (data.member3Enrollment || "");
+
                 setFormData({
                   studentId: studentId,
                   studentName: studentName,
@@ -115,9 +135,9 @@ function SubmitProposal() {
                   technologyStack: techList,
                   otherTechnology: data.otherTechnology || "",
                   member2Name: data.member2Name || "",
-                  member2Enrollment: data.member2Enrollment || "",
+                  member2Enrollment: m2Series,
                   member3Name: data.member3Name || "",
-                  member3Enrollment: data.member3Enrollment || "",
+                  member3Enrollment: m3Series,
                   description: data.projectDescription || "",
                   proposal: null,
                 });
@@ -143,10 +163,29 @@ function SubmitProposal() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+    let nextValue = value;
+    if (
+      teamEnrollmentPrefix &&
+      (name === "member2Enrollment" || name === "member3Enrollment")
+    ) {
+      nextValue = sanitizeEnrollmentSeriesInput(value, teamEnrollmentPrefix);
+    }
     setFormData((prev) => ({
       ...prev,
-      [name]: value,
+      [name]: nextValue,
     }));
+  };
+
+  const handleMemberEnrollmentBlur = (e) => {
+    if (!teamEnrollmentPrefix) return;
+    const { name, value } = e.target;
+    const padded = formatEnrollmentSeriesOnBlur(value);
+    if (padded !== value) {
+      setFormData((prev) => ({
+        ...prev,
+        [name]: padded,
+      }));
+    }
   };
 
   const handleTechnologyChange = (e) => {
@@ -251,17 +290,39 @@ function SubmitProposal() {
       return;
     }
 
+    const resolveMemberEnrollment = (rawSeries) => {
+      if (!rawSeries || !rawSeries.trim()) return "";
+      if (!teamEnrollmentPrefix) return rawSeries.trim();
+      return buildFullEnrollmentNo(teamEnrollmentPrefix, rawSeries);
+    };
+
+    const member2FullEnrollment = resolveMemberEnrollment(formData.member2Enrollment);
+    const member3FullEnrollment = resolveMemberEnrollment(formData.member3Enrollment);
+
     // Team Member 2 Validations
     if (formData.member2Name && formData.member2Name.trim()) {
       if (!formData.member2Enrollment || !formData.member2Enrollment.trim()) {
         alert("Please enter Member 2 Enrollment Number.");
         return;
       }
+      if (teamEnrollmentPrefix) {
+        const m2Err = validateEnrollmentSeries(formData.member2Enrollment, teamEnrollmentPrefix);
+        if (m2Err) {
+          alert(`Member 2: ${m2Err}`);
+          return;
+        }
+      }
       if (
-        formData.member2Enrollment.trim().toLowerCase() ===
+        member2FullEnrollment.toLowerCase() ===
         String(formData.enrollment).trim().toLowerCase()
       ) {
         alert("You cannot add yourself (Team Leader) as Member 2.");
+        return;
+      }
+    } else if (formData.member2Enrollment && formData.member2Enrollment.trim() && teamEnrollmentPrefix) {
+      const m2Err = validateEnrollmentSeries(formData.member2Enrollment, teamEnrollmentPrefix);
+      if (m2Err) {
+        alert(`Member 2: ${m2Err}`);
         return;
       }
     }
@@ -272,19 +333,31 @@ function SubmitProposal() {
         alert("Please enter Member 3 Enrollment Number.");
         return;
       }
+      if (teamEnrollmentPrefix) {
+        const m3Err = validateEnrollmentSeries(formData.member3Enrollment, teamEnrollmentPrefix);
+        if (m3Err) {
+          alert(`Member 3: ${m3Err}`);
+          return;
+        }
+      }
       if (
-        formData.member3Enrollment.trim().toLowerCase() ===
+        member3FullEnrollment.toLowerCase() ===
         String(formData.enrollment).trim().toLowerCase()
       ) {
         alert("You cannot add yourself (Team Leader) as Member 3.");
         return;
       }
       if (
-        formData.member2Enrollment &&
-        formData.member3Enrollment.trim().toLowerCase() ===
-          formData.member2Enrollment.trim().toLowerCase()
+        member2FullEnrollment &&
+        member3FullEnrollment.toLowerCase() === member2FullEnrollment.toLowerCase()
       ) {
         alert("Member 3 cannot have the same enrollment number as Member 2.");
+        return;
+      }
+    } else if (formData.member3Enrollment && formData.member3Enrollment.trim() && teamEnrollmentPrefix) {
+      const m3Err = validateEnrollmentSeries(formData.member3Enrollment, teamEnrollmentPrefix);
+      if (m3Err) {
+        alert(`Member 3: ${m3Err}`);
         return;
       }
     }
@@ -298,9 +371,9 @@ function SubmitProposal() {
     payload.append("technologyStack", formData.technologyStack.join(","));
     if (formData.otherTechnology) payload.append("otherTechnology", formData.otherTechnology.trim());
     if (formData.member2Name) payload.append("member2Name", formData.member2Name.trim());
-    if (formData.member2Enrollment) payload.append("member2Enrollment", formData.member2Enrollment.trim());
+    if (member2FullEnrollment) payload.append("member2Enrollment", member2FullEnrollment);
     if (formData.member3Name) payload.append("member3Name", formData.member3Name.trim());
-    if (formData.member3Enrollment) payload.append("member3Enrollment", formData.member3Enrollment.trim());
+    if (member3FullEnrollment) payload.append("member3Enrollment", member3FullEnrollment);
     payload.append("projectDescription", desc);
     if (formData.proposal) {
       payload.append("proposalFile", formData.proposal);
@@ -585,13 +658,41 @@ function SubmitProposal() {
                 value={formData.member2Name}
                 onChange={handleChange}
               />
-              <input
-                type="text"
-                name="member2Enrollment"
-                placeholder="Member 2 Enrollment Number"
-                value={formData.member2Enrollment}
-                onChange={handleChange}
-              />
+              {teamEnrollmentPrefix ? (
+                <div>
+                  <div className="proposal-enrollment-wrap">
+                    <span className="proposal-enrollment-prefix" aria-hidden="true">
+                      {teamEnrollmentPrefix}
+                    </span>
+                    <input
+                      type="text"
+                      name="member2Enrollment"
+                      inputMode="numeric"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      maxLength={6}
+                      placeholder="Roll series (e.g. 001, 093, 117)"
+                      value={formData.member2Enrollment}
+                      onChange={handleChange}
+                      onBlur={handleMemberEnrollmentBlur}
+                    />
+                  </div>
+                  {formData.member2Enrollment && (
+                    <span className="proposal-enrollment-preview">
+                      Full Enrollment: <strong>{buildFullEnrollmentNo(teamEnrollmentPrefix, formData.member2Enrollment)}</strong>
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <input
+                  type="text"
+                  name="member2Enrollment"
+                  placeholder="Member 2 Enrollment Number"
+                  value={formData.member2Enrollment}
+                  onChange={handleChange}
+                />
+              )}
             </div>
           </div>
 
@@ -605,13 +706,41 @@ function SubmitProposal() {
                 value={formData.member3Name}
                 onChange={handleChange}
               />
-              <input
-                type="text"
-                name="member3Enrollment"
-                placeholder="Member 3 Enrollment Number"
-                value={formData.member3Enrollment}
-                onChange={handleChange}
-              />
+              {teamEnrollmentPrefix ? (
+                <div>
+                  <div className="proposal-enrollment-wrap">
+                    <span className="proposal-enrollment-prefix" aria-hidden="true">
+                      {teamEnrollmentPrefix}
+                    </span>
+                    <input
+                      type="text"
+                      name="member3Enrollment"
+                      inputMode="numeric"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      maxLength={6}
+                      placeholder="Roll series (e.g. 001, 093, 117)"
+                      value={formData.member3Enrollment}
+                      onChange={handleChange}
+                      onBlur={handleMemberEnrollmentBlur}
+                    />
+                  </div>
+                  {formData.member3Enrollment && (
+                    <span className="proposal-enrollment-preview">
+                      Full Enrollment: <strong>{buildFullEnrollmentNo(teamEnrollmentPrefix, formData.member3Enrollment)}</strong>
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <input
+                  type="text"
+                  name="member3Enrollment"
+                  placeholder="Member 3 Enrollment Number"
+                  value={formData.member3Enrollment}
+                  onChange={handleChange}
+                />
+              )}
             </div>
           </div>
 

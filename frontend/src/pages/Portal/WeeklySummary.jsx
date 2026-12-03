@@ -1,18 +1,16 @@
-import { useState, useEffect, useRef } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { Link } from "react-router-dom";
 import "./WeeklySummary.css";
 import {
   FaArrowLeft,
   FaDownload,
   FaPrint,
   FaSyncAlt,
-  FaFilePdf,
 } from "react-icons/fa";
 import html2pdf from "html2pdf.js";
-import { getStoredStudent, getOrRecoverStudent } from "../../utils/studentSession";
+import { getStoredStudent, getOrRecoverStudent, fetchStudentById } from "../../utils/studentSession";
 
 function WeeklySummary() {
-  const navigate = useNavigate();
   const pdfRef = useRef(null);
 
   const [loading, setLoading] = useState(true);
@@ -22,60 +20,29 @@ function WeeklySummary() {
   const [proposal, setProposal] = useState(null);
   const [weeklyList, setWeeklyList] = useState([]);
 
-  // Fixed goals as defined in institutional progress report (Image 2)
-  const standardGoals = [
-    {
-      srNo: 1,
-      week: "Week 1",
-      goal: "Define Project title, Problem statement, scope and objectives",
-    },
-    {
-      srNo: 2,
-      week: "Week 2",
-      goal: "Prepare the system design (flowchart, Use Case & Activity diagrams, system architecture)",
-    },
-    {
-      srNo: 3,
-      week: "Week 3",
-      goal: "Prepare the Sequence & Class diagrams and Data Dictionary",
-    },
-    {
-      srNo: 4,
-      week: "Week 4",
-      goal: "Design the front-end and implement the core modules",
-    },
-    {
-      srNo: 5,
-      week: "Week 5",
-      goal: "Complete the project, perform testing, and prepare for the final demonstration.",
-    },
-    {
-      srNo: 6,
-      week: "Week 6",
-      goal: "Prepare project documentation, presentation, final review, and submission.",
-    },
-  ];
+  // Institutional default milestone descriptions used only for unsubmitted weeks
+  const defaultMilestoneGoals = {
+    1: "Define Project title, Problem statement, scope and objectives",
+    2: "Prepare the system design (flowchart, Use Case & Activity diagrams, system architecture)",
+    3: "Prepare the Sequence & Class diagrams and Data Dictionary",
+    4: "Design the front-end and implement the core modules",
+    5: "Complete the project, perform testing, and prepare for the final demonstration.",
+    6: "Prepare project documentation, presentation, final review, and submission.",
+  };
 
-  // Helper to format date as DD/MM/YY
-  const formatDateDDMMYY = (dateStr, fallbackIndex) => {
-    if (dateStr) {
-      try {
-        const d = new Date(dateStr);
-        if (!isNaN(d.getTime())) {
-          const dd = String(d.getDate()).padStart(2, "0");
-          const mm = String(d.getMonth() + 1).padStart(2, "0");
-          const yy = String(d.getFullYear()).slice(-2);
-          return `${dd}/${mm}/${yy}`;
-        }
-      } catch (e) {}
-    }
-    // Fallback: estimate based on current academic semester
-    const base = new Date();
-    base.setDate(base.getDate() - (6 - fallbackIndex) * 7);
-    const dd = String(base.getDate()).padStart(2, "0");
-    const mm = String(base.getMonth() + 1).padStart(2, "0");
-    const yy = String(base.getFullYear()).slice(-2);
-    return `${dd}/${mm}/${yy}`;
+  // Helper to format date as DD/MM/YY without fabricating fake dates
+  const formatDateDDMMYY = (dateStr) => {
+    if (!dateStr) return "—";
+    try {
+      const d = new Date(dateStr);
+      if (!isNaN(d.getTime())) {
+        const dd = String(d.getDate()).padStart(2, "0");
+        const mm = String(d.getMonth() + 1).padStart(2, "0");
+        const yy = String(d.getFullYear()).slice(-2);
+        return `${dd}/${mm}/${yy}`;
+      }
+    } catch (e) {}
+    return "—";
   };
 
   const loadAllData = async () => {
@@ -91,6 +58,11 @@ function WeeklySummary() {
       st?.Id ||
       localStorage.getItem("studentId") ||
       sessionStorage.getItem("studentId");
+
+    if (activeId && (!st?.enrollmentNo || !st?.mobileNo || !st?.fullName)) {
+      const fresh = await fetchStudentById(activeId);
+      if (fresh) st = fresh;
+    }
 
     setStudent(st);
 
@@ -182,38 +154,112 @@ function WeeklySummary() {
     window.print();
   };
 
-  // Group members array (Member 1 is primary student, Members 2 & 3 from proposal)
-  const groupMembers = [
-    {
-      srNo: 1,
-      enrollmentNo: student?.enrollmentNo || "45",
-      name: student?.fullName || "dishika patel",
-      email: student?.email || "umaretiyavidhi1234@gmail.com",
-      mobileNo: student?.mobileNo || "8780642473",
-      sign: "✍️",
-    },
-    {
-      srNo: 2,
-      enrollmentNo: proposal?.member2Enrollment || "46",
-      name: proposal?.member2Name || "priya",
-      email: proposal?.member2Email || (proposal?.member2Name ? `${proposal.member2Name.toLowerCase().replace(/\s+/g, "")}@gmail.com` : ""),
-      mobileNo: proposal?.member2Mobile || "9876543210",
-      sign: proposal?.member2Name ? "✍️" : "",
-    },
-    {
-      srNo: 3,
-      enrollmentNo: proposal?.member3Enrollment || "47",
-      name: proposal?.member3Name || "het",
-      email: proposal?.member3Email || (proposal?.member3Name ? `${proposal.member3Name.toLowerCase().replace(/\s+/g, "")}@gmail.com` : ""),
-      mobileNo: proposal?.member3Mobile || "9876543211",
-      sign: proposal?.member3Name ? "✍️" : "",
-    },
-  ];
+  // Dynamic group members array (derived strictly from live student & proposal records)
+  const groupMembers = useMemo(() => {
+    const members = [
+      {
+        srNo: 1,
+        enrollmentNo: proposal?.leaderEnrollment || student?.enrollmentNo || "—",
+        name: proposal?.leaderName || student?.fullName || "—",
+        email: proposal?.leaderEmail || student?.email || "—",
+        mobileNo: proposal?.leaderMobile || student?.mobileNo || "—",
+        hasMember: Boolean(proposal?.leaderName || student?.fullName),
+      },
+    ];
 
-  const groupNo = proposal?.proposalId ? `GRP-${proposal.proposalId}` : "GRP-01";
-  const projectTitle = proposal?.projectTitle || student?.projectTitle || "event management";
-  const technologyStack = proposal?.technologyStack || "React.js, Spring Boot, MySQL";
-  const guideName = proposal?.guideName || "Disha Patel";
+    if (proposal?.member2Name || proposal?.member2Enrollment) {
+      members.push({
+        srNo: members.length + 1,
+        enrollmentNo: proposal.member2Enrollment || "—",
+        name: proposal.member2Name || "—",
+        email: proposal.member2Email || "—",
+        mobileNo: proposal.member2Mobile || "—",
+        hasMember: true,
+      });
+    }
+
+    if (proposal?.member3Name || proposal?.member3Enrollment) {
+      members.push({
+        srNo: members.length + 1,
+        enrollmentNo: proposal.member3Enrollment || "—",
+        name: proposal.member3Name || "—",
+        email: proposal.member3Email || "—",
+        mobileNo: proposal.member3Mobile || "—",
+        hasMember: true,
+      });
+    }
+
+    return members;
+  }, [student, proposal]);
+
+  // Dynamic progress rows based on actual submitted weeks (minimum 6 standard weeks, or higher if student submitted more)
+  const progressRows = useMemo(() => {
+    const extractNum = (wk) => {
+      if (!wk) return 999;
+      const d = String(wk).replace(/\D+/g, "");
+      return d ? parseInt(d, 10) : 999;
+    };
+
+    const maxSubmittedNum = weeklyList.reduce((max, item) => {
+      const n = extractNum(item.week);
+      return n < 999 && n > max ? n : max;
+    }, 0);
+
+    const rowCount = Math.max(6, maxSubmittedNum);
+    const rows = [];
+
+    for (let i = 1; i <= rowCount; i++) {
+      const weekLabel = `Week ${i}`;
+      const shortLabel = `W${i}`;
+      const submission = weeklyList.find((item) => {
+        const w = (item.week || "").trim().toLowerCase();
+        return w === weekLabel.toLowerCase() || w === shortLabel.toLowerCase();
+      });
+
+      rows.push({
+        srNo: i,
+        week: weekLabel,
+        submission,
+        goal:
+          submission?.progressTitle ||
+          defaultMilestoneGoals[i] ||
+          `Weekly Milestone ${i}`,
+      });
+    }
+
+    // Include any non-standard week labels from DB
+    weeklyList.forEach((item) => {
+      const w = (item.week || "").trim();
+      const num = extractNum(w);
+      if (w && num === 999 && !rows.some((r) => r.week.toLowerCase() === w.toLowerCase())) {
+        rows.push({
+          srNo: rows.length + 1,
+          week: w,
+          submission: item,
+          goal: item.progressTitle || w,
+        });
+      }
+    });
+
+    return rows;
+  }, [weeklyList]);
+
+  const groupNo = proposal?.groupNumber
+    ? `GRP-${proposal.groupNumber}`
+    : proposal?.proposalId
+    ? `GRP-${proposal.proposalId}`
+    : "Not Assigned";
+  const projectTitle =
+    proposal?.projectTitle ||
+    student?.projectTitle ||
+    weeklyList[0]?.projectTitle ||
+    "Not Submitted";
+  const technologyStack = proposal?.technologyStack
+    ? proposal.otherTechnology
+      ? `${proposal.technologyStack}, ${proposal.otherTechnology}`
+      : proposal.technologyStack
+    : "Not Specified";
+  const guideName = proposal?.guideName || "Not Assigned";
 
   return (
     <div className="weekly-summary-page">
@@ -262,6 +308,16 @@ function WeeklySummary() {
         </div>
       </div>
 
+      {/* Document Notice (Hidden in Print) */}
+      <div className="summary-status-banner no-print">
+        <div className="status-banner-content">
+          <span className="status-banner-badge">Official Format</span>
+          <span className="status-banner-text">
+            Sardar Vallabhbhai Global University standard progress report. Ready for evaluation, print, and PDF export.
+          </span>
+        </div>
+      </div>
+
       {loading ? (
         <div className="summary-loading-container">
           <div className="summary-spinner"></div>
@@ -269,7 +325,8 @@ function WeeklySummary() {
         </div>
       ) : (
         /* The Official Document Container formatted for A4 PDF */
-        <div className="pdf-document-wrapper" id="pdf-report-document" ref={pdfRef}>
+        <div className="pdf-preview-scroll-wrapper">
+          <div className="pdf-document-wrapper" id="pdf-report-document" ref={pdfRef}>
           {/* ========================================================
               PAGE 1: PROJECT INFORMATION & GROUP MEMBER DETAILS
              ======================================================== */}
@@ -332,11 +389,11 @@ function WeeklySummary() {
               <table className="institutional-table member-details-table">
                 <thead>
                   <tr>
-                    <th style={{ width: "8%" }}>Sr. No</th>
+                    <th style={{ width: "7%" }}>Sr. No</th>
                     <th style={{ width: "16%" }}>Enrol. No.</th>
                     <th style={{ width: "24%" }}>Name</th>
                     <th style={{ width: "26%" }}>E-mail ID</th>
-                    <th style={{ width: "14%" }}>Mobile No.</th>
+                    <th style={{ width: "15%" }}>Mobile No.</th>
                     <th style={{ width: "12%" }}>Student Sign</th>
                   </tr>
                 </thead>
@@ -349,7 +406,7 @@ function WeeklySummary() {
                       <td>{m.email}</td>
                       <td className="text-center">{m.mobileNo}</td>
                       <td className="text-center sign-mark-cell">
-                        {m.name ? <span className="cursive-sign">✍️</span> : ""}
+                        {m.hasMember ? <span className="cursive-sign">✍️</span> : ""}
                       </td>
                     </tr>
                   ))}
@@ -387,37 +444,40 @@ function WeeklySummary() {
             {/* Section 3 Heading */}
             <div className="report-section-block">
               <h3 className="section-title-heading">
-                3. PROGRESS REPORT (* TOTAL 5 REPORTING SESSIONS - MANDATORY)
+                3. PROGRESS REPORT (* TOTAL {progressRows.length} REPORTING SESSIONS)
               </h3>
 
               {/* Progress Table */}
               <table className="institutional-table progress-sessions-table">
                 <thead>
                   <tr>
-                    <th style={{ width: "6%" }}>Sr.<br />No</th>
+                    <th style={{ width: "5%" }}>Sr.<br />No</th>
                     <th style={{ width: "12%" }}>Reporting Date<br />DD/MM/YY</th>
-                    <th style={{ width: "25%" }}>Goal</th>
+                    <th style={{ width: "24%" }}>Goal</th>
                     <th style={{ width: "24%" }}>Work Done<br />(Summary)</th>
                     <th style={{ width: "15%" }}>Feedback</th>
-                    <th style={{ width: "9%" }}>Reporting Status<br />(On Time/<br />Late/AB)</th>
-                    <th style={{ width: "4.5%" }}>Student<br />Sign</th>
-                    <th style={{ width: "4.5%" }}>Faculty<br />Sign</th>
+                    <th style={{ width: "8%" }}>Reporting Status<br />(Submitted/<br />Approved)</th>
+                    <th style={{ width: "6%" }}>Student<br />Sign</th>
+                    <th style={{ width: "6%" }}>Faculty<br />Sign</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {standardGoals.map((row) => {
-                    // Match student submission for this week
-                    const submission = weeklyList.find(
-                      (item) => (item.week || "").trim().toLowerCase() === row.week.toLowerCase()
-                    );
+                  {progressRows.map((row) => {
+                    const submission = row.submission;
 
                     const workDoneText = submission?.workCompleted || "";
                     const feedbackText = submission?.facultyFeedback || "";
                     const reportingDate = submission
-                      ? formatDateDDMMYY(submission.reviewedAt || submission.createdAt, row.srNo)
+                      ? formatDateDDMMYY(
+                          submission.submittedAt || submission.updatedAt || submission.reviewedAt
+                        )
                       : "";
 
-                    const reportingStatus = submission ? "On Time" : "";
+                    const reportingStatus = !submission
+                      ? "Pending"
+                      : submission.status === "Needs Improvement"
+                      ? "Revision"
+                      : submission.status || "Submitted";
                     const isApproved = submission?.status === "Approved";
                     const isReviewed = !!submission?.facultyFeedback || isApproved;
 
@@ -430,11 +490,15 @@ function WeeklySummary() {
                         <td className="feedback-cell-text">{feedbackText}</td>
                         <td className="text-center status-cell">{reportingStatus}</td>
                         <td className="text-center student-multi-sign-cell">
-                          <div className="multi-sign-stack">
-                            <span>✍️ 1</span>
-                            <span>✍️ 2</span>
-                            <span>✍️ 3</span>
-                          </div>
+                          {submission ? (
+                            <div className="multi-sign-stack">
+                              {groupMembers.map((_, idx) => (
+                                <span key={idx}>✍️ {idx + 1}</span>
+                              ))}
+                            </div>
+                          ) : (
+                            "—"
+                          )}
                         </td>
                         <td className="text-center faculty-sign-cell">
                           {isReviewed ? <span className="faculty-sign-mark">✍️</span> : ""}
@@ -451,6 +515,7 @@ function WeeklySummary() {
               <span>Page <strong>2</strong> of <strong>2</strong></span>
             </div>
           </div>
+        </div>
         </div>
       )}
     </div>

@@ -14,7 +14,6 @@ import Dashboard from "./pages/Portal/Dashboard";
 import Profile from "./pages/Portal/Profile";
 import SubmitProposal from "./pages/Portal/SubmitProposal";
 import WeeklyProgress from "./pages/Portal/WeeklyProgress";
-import WeeklySummary from "./pages/Portal/WeeklySummary";
 import FinalSubmission from "./pages/Portal/FinalSubmission";
 import Marks from "./pages/Portal/Marks";
 import Notifications from "./pages/Portal/Notifications";
@@ -27,6 +26,7 @@ import AssignedStudents from "./pages/Admin/AssignedStudents";
 import AssignedFaculty from "./pages/Admin/AssignedFaculty";
 import MentorAssignment from "./pages/Admin/MentorAssignment";
 import FacultyStudentAllocation from "./pages/Admin/FacultyStudentAllocation";
+import AdminWeeklyReview from "./pages/Admin/WeeklyReview";
 import ForgotPassword from "./pages/Admin/ForgotPassword";
 
 // ================= FACULTY =================
@@ -87,9 +87,6 @@ function App() {
           {/* Weekly Progress */}
           <Route path="weekly-progress" element={<WeeklyProgress />} />
 
-          {/* Weekly Summary */}
-          <Route path="weekly-summary" element={<WeeklySummary />} />
-
           {/* Final Submission */}
           <Route path="final-submission" element={<FinalSubmission />} />
 
@@ -127,6 +124,9 @@ function App() {
 
           {/* Reports */}
           <Route path="notifications" element={<FacultyStudentAllocation />} />
+
+          {/* Weekly Progress Reports */}
+          <Route path="weekly-reviews" element={<AdminWeeklyReview />} />
         </Route>
 
         {/* =====================================================

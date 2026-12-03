@@ -270,58 +270,72 @@
 
 
 /* =========================================
-   EDIT BUTTON
+   PROFILE ACTION BUTTONS
 ========================================= */
 
-
-.edit-btn{
-
-
-    width:100%;
-
-
-    margin-top:35px;
-
-
-    padding:14px;
-
-
-    border:none;
-
-
-    border-radius:14px;
-
-
-
-    background:#2F80ED;
-
-
-    color:white;
-
-
-    font-size:17px;
-
-
-    font-weight:600;
-
-
-    cursor:pointer;
-
-
-    transition:.3s;
-
+.profile-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 30px;
 }
 
+.profile-container .profile-primary-btn,
+.profile-container .profile-cancel-btn {
+    flex: 1;
+    padding: 14px 20px;
+    border-radius: 14px;
+    font-size: 16.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, transform 0.2s ease, box-shadow 0.25s ease;
+    text-align: center;
+}
 
+.profile-container .profile-primary-btn {
+    border: none;
+    background: #2F80ED;
+    color: #ffffff;
+    box-shadow: 0 6px 16px rgba(47, 128, 237, 0.28);
+}
 
-.edit-btn:hover{
+.profile-container .profile-primary-btn:hover {
+    background: #173B63;
+    color: #ffffff;
+    transform: translateY(-2px);
+    box-shadow: 0 10px 22px rgba(23, 59, 99, 0.3);
+}
 
+.profile-container .profile-cancel-btn {
+    border: 1.5px solid #cbd5e1;
+    background: #f1f5f9;
+    color: #1e293b;
+}
 
-    background:#173B63;
+.profile-container .profile-cancel-btn:hover {
+    background: #e2e8f0;
+    border-color: #94a3b8;
+    color: #0f172a;
+    transform: translateY(-2px);
+}
 
+.profile-container .edit-btn {
+    width: 100%;
+    margin-top: 35px;
+    padding: 14px;
+    border: none;
+    border-radius: 14px;
+    background: #2F80ED;
+    color: #ffffff;
+    font-size: 17px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: .3s;
+}
 
-    transform:translateY(-3px);
-
+.profile-container .edit-btn:hover {
+    background: #173B63;
+    color: #ffffff;
+    transform: translateY(-3px);
 }
 
 
@@ -367,6 +381,10 @@
 
     }
 
+    .profile-actions {
+        flex-direction: column;
+    }
+
 }
 
 /* =========================================
@@ -401,6 +419,14 @@
     font-size: 12px;
     color: #64748b;
     font-weight: 400;
+}
+
+.detail-box .dob-hint {
+    display: block;
+    font-size: 12px;
+    color: #64748b;
+    margin-bottom: 6px;
+    line-height: 1.3;
 }
 
 /* =========================================

@@ -114,6 +114,8 @@ public class StudentDashboardDTO {
         private String week;
         private int submitted;
         private int background = 1;
+        private int percentage;
+        private String status;
 
         public WeeklyProgressItem() {
         }
@@ -122,6 +124,14 @@ public class StudentDashboardDTO {
             this.week = week;
             this.submitted = submitted;
             this.background = background;
+        }
+
+        public WeeklyProgressItem(String week, int submitted, int background, int percentage, String status) {
+            this.week = week;
+            this.submitted = submitted;
+            this.background = background;
+            this.percentage = percentage;
+            this.status = status;
         }
 
         public String getWeek() {
@@ -146,6 +156,22 @@ public class StudentDashboardDTO {
 
         public void setBackground(int background) {
             this.background = background;
+        }
+
+        public int getPercentage() {
+            return percentage;
+        }
+
+        public void setPercentage(int percentage) {
+            this.percentage = percentage;
+        }
+
+        public String getStatus() {
+            return status;
+        }
+
+        public void setStatus(String status) {
+            this.status = status;
         }
     }
 }

@@ -1,5 +1,4 @@
-import { useState, useEffect, useRef } from "react";
-import { Link } from "react-router-dom";
+import { useState, useEffect, useRef, useMemo } from "react";
 import "./WeeklyProgress.css";
 import {
   FaCalendarAlt,
@@ -16,9 +15,15 @@ import {
   FaPlusCircle,
   FaInfoCircle,
   FaEye,
-  FaClipboardList,
+  FaLock,
 } from "react-icons/fa";
 import { getStoredStudent, getOrRecoverStudent } from "../../utils/studentSession";
+
+const extractWeekNumber = (weekStr) => {
+  if (!weekStr) return 999;
+  const digits = String(weekStr).replace(/\D+/g, "");
+  return digits ? parseInt(digits, 10) : 999;
+};
 
 function WeeklyProgress() {
   const fileInputRef = useRef(null);
@@ -39,13 +44,30 @@ function WeeklyProgress() {
 
   const [projectTitle, setProjectTitle] = useState("Loading project title...");
   const [weeklyList, setWeeklyList] = useState([]);
+  const [extraWeekCount, setExtraWeekCount] = useState(6);
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [editingWeek, setEditingWeek] = useState(null);
 
-  const allWeeks = ["Week 1", "Week 2", "Week 3", "Week 4", "Week 5", "Week 6"];
+  const allWeeks = useMemo(() => {
+    const maxSubmittedNum = weeklyList.reduce((max, item) => {
+      const num = extractWeekNumber(item.week);
+      return num < 999 && num > max ? num : max;
+    }, 0);
+    const totalCount = Math.max(6, extraWeekCount, maxSubmittedNum);
+    const weeks = Array.from({ length: totalCount }, (_, i) => `Week ${i + 1}`);
+
+    // Include any non-standard week labels that exist in DB
+    weeklyList.forEach((item) => {
+      const w = (item.week || "").trim();
+      if (w && !weeks.some((wk) => wk.toLowerCase() === w.toLowerCase())) {
+        weeks.push(w);
+      }
+    });
+    return weeks;
+  }, [weeklyList, extraWeekCount]);
 
   // Helper to extract clean filename
   const getCleanFileName = (path) => {
@@ -90,6 +112,9 @@ function WeeklyProgress() {
   // Populates the form to edit an existing week
   const handleEditWeek = (weekItem, shouldScroll = true) => {
     if (!weekItem) return;
+    const editableStatus = ["Completed", "In Progress", "Pending"].includes(weekItem.status)
+      ? weekItem.status
+      : "Completed";
     setEditingWeek(weekItem.week);
     setForm((prev) => ({
       ...prev,
@@ -97,7 +122,7 @@ function WeeklyProgress() {
       week: weekItem.week,
       title: weekItem.progressTitle || "",
       completed: weekItem.workCompleted || "",
-      status: weekItem.status || "Completed",
+      status: editableStatus,
       percentage: String(weekItem.percentage || 10),
       challenges: weekItem.challenges || "",
       nextPlan: weekItem.nextPlan || "",
@@ -414,8 +439,19 @@ function WeeklyProgress() {
     (w) => (w.week || "").trim().toLowerCase() === (form.week || "").trim().toLowerCase()
   );
 
-  // Total accumulated percentage (sum of submitted weeks, max 60% across 6 weeks)
+  // Total accumulated percentage (sum of submitted weeks)
   const totalCompletedPercentage = weeklyList.reduce((acc, curr) => acc + (Number(curr.percentage) || 0), 0);
+  const maxTargetPercentage = Math.max(60, allWeeks.length * 10);
+  const approvedWeeksCount = weeklyList.filter((w) => w.status === "Approved").length;
+  const changesRequestedCount = weeklyList.filter((w) => w.status === "Needs Improvement").length;
+  const isCurrentWeekApproved = currentWeekRecord?.status === "Approved";
+
+  const handleAddNextWeek = () => {
+    const nextNum = allWeeks.length + 1;
+    const nextWeekLabel = `Week ${nextNum}`;
+    setExtraWeekCount(nextNum);
+    handleSelectNewWeek(nextWeekLabel, true);
+  };
 
   return (
     <div className="weekly-container">
@@ -427,41 +463,37 @@ function WeeklyProgress() {
           </p>
         </div>
 
-        {/* WEEKLY SUMMARY BANNER */}
-        <div className="weekly-summary-quick-banner">
-          <div className="summary-banner-left">
-            <FaClipboardList className="banner-summary-icon" />
-            <div>
-              <h4>Generate Weekly Progress Summary</h4>
-              <p>Generate a consolidated academic summary report of all weekly milestone submissions and faculty reviews.</p>
-            </div>
-          </div>
-          <Link to="/student-portal/weekly-summary" className="banner-summary-btn">
-            <FaClipboardList /> View & Generate Summary
-          </Link>
-        </div>
-
         {/* PROGRESS OVERVIEW BAR */}
         <div className="weekly-progress-summary">
           <div className="summary-stat-row">
             <div>
-              <span className="summary-title">Total Milestones Submitted</span>
+              <span className="summary-title">
+                Total Milestones Submitted ({approvedWeeksCount} Approved
+                {changesRequestedCount > 0 ? ` • ${changesRequestedCount} Changes Requested` : ""})
+              </span>
               <h3>
                 {weeklyList.length} of {allWeeks.length} Weeks Complete
               </h3>
             </div>
             <div className="summary-percent-pill">
-              <span>{totalCompletedPercentage}% Total Progress</span>
+              <span>{totalCompletedPercentage}% / {maxTargetPercentage}% Total Progress</span>
             </div>
           </div>
 
           <div className="progress-bar-track">
             <div
               className="progress-bar-fill"
-              style={{ width: `${Math.min(100, (totalCompletedPercentage / 60) * 100)}%` }}
+              style={{
+                width: `${maxTargetPercentage > 0 ? Math.min(100, (totalCompletedPercentage / maxTargetPercentage) * 100) : 0}%`,
+              }}
             ></div>
           </div>
         </div>
+
+        {/* =========================================================
+            DYNAMIC CHRONOLOGICAL WEEKLY SUBMISSIONS & REVIEWS
+           ========================================================= */}
+        
 
 
         {/* =========================================================
@@ -470,20 +502,36 @@ function WeeklyProgress() {
         <div className="submission-form-section" ref={formRef}>
           <div className="form-header-bar">
             <h2>
-              {currentWeekRecord?.status === "Needs Improvement"
+              {isCurrentWeekApproved
+                ? `🔒 ${form.week} Approved`
+                : currentWeekRecord?.status === "Needs Improvement"
                 ? `✏️ Edit & Resubmit ${form.week} Progress`
                 : currentWeekRecord || editingWeek
                 ? `✏️ Update ${form.week} Progress`
                 : `📝 Submit ${form.week} Progress`}
             </h2>
             <span className="form-notice">
-              {currentWeekRecord?.status === "Needs Improvement"
-                ? `Faculty requested changes for ${form.week}. Review feedback above, revise your work, and resubmit.`
+              {isCurrentWeekApproved
+                ? `${form.week} has been approved by faculty and can no longer be edited.`
+                : currentWeekRecord?.status === "Needs Improvement"
+                ? `Faculty requested changes for ${form.week}. Review feedback below, revise your work, and resubmit.`
                 : currentWeekRecord || editingWeek
                 ? `You are modifying previously submitted details for ${form.week}`
                 : `Fill in tasks completed for ${form.week}`}
             </span>
           </div>
+
+          {currentWeekRecord?.status === "Needs Improvement" && currentWeekRecord?.facultyFeedback && (
+            <div className="student-faculty-feedback-box feedback-box-requested" style={{ marginBottom: "18px" }}>
+              <div className="feedback-box-header">
+                <FaExclamationTriangle className="feedback-box-icon warning" />
+                <strong>Faculty Feedback for {form.week}</strong>
+              </div>
+              <div className="feedback-box-body">
+                <p>{currentWeekRecord.facultyFeedback}</p>
+              </div>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} noValidate>
             {/* Week & Project Title */}
@@ -785,9 +833,11 @@ function WeeklyProgress() {
                   ? "update-mode"
                   : ""
               }`}
-              disabled={submitting}
+              disabled={submitting || isCurrentWeekApproved}
             >
-              {submitting
+              {isCurrentWeekApproved
+                ? `${form.week} Already Approved`
+                : submitting
                 ? "Processing..."
                 : currentWeekRecord?.status === "Needs Improvement"
                 ? `Resubmit ${form.week} Progress`
@@ -879,17 +929,19 @@ function WeeklyProgress() {
               </div>
 
               <div className="modal-footer">
-                <button
-                  type="button"
-                  className="modal-edit-btn"
-                  onClick={() => {
-                    const item = detailsModalItem;
-                    setDetailsModalItem(null);
-                    handleEditWeek(item, true);
-                  }}
-                >
-                  <FaEdit /> Load & Edit in Form Below
-                </button>
+                {detailsModalItem.status !== "Approved" && (
+                  <button
+                    type="button"
+                    className="modal-edit-btn"
+                    onClick={() => {
+                      const item = detailsModalItem;
+                      setDetailsModalItem(null);
+                      handleEditWeek(item, true);
+                    }}
+                  >
+                    <FaEdit /> Load & Edit in Form Below
+                  </button>
+                )}
                 <button
                   type="button"
                   className="modal-done-btn"

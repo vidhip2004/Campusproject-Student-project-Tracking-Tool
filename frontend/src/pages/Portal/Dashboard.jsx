@@ -45,7 +45,7 @@ function Dashboard() {
   ]);
 
   const [submittedReports, setSubmittedReports] = useState(0);
-  const totalReports = 6;
+  const [totalReports, setTotalReports] = useState(6);
 
   const [projectMarks, setProjectMarks] = useState(0);
   const [facultyNotifications, setFacultyNotifications] = useState([]);
@@ -75,6 +75,9 @@ function Dashboard() {
 
         if (data.weeklyProgressData && data.weeklyProgressData.length > 0) {
           setWeeklyProgressData(data.weeklyProgressData);
+          setTotalReports(data.totalWeeklyReports || data.weeklyProgressData.length);
+        } else if (data.totalWeeklyReports) {
+          setTotalReports(data.totalWeeklyReports);
         }
       }
 
@@ -127,7 +130,7 @@ function Dashboard() {
     },
   ];
 
-  const weeklyPercentage = Math.round((submittedReports / totalReports) * 100);
+  const weeklyPercentage = totalReports > 0 ? Math.round((submittedReports / totalReports) * 100) : 0;
 
   const marksChartData = [
     {
@@ -281,7 +284,22 @@ function Dashboard() {
 
                 <YAxis domain={[0, 1]} ticks={[0, 1]} allowDecimals={false} />
 
-                <Tooltip cursor={false} />
+                <Tooltip
+                  cursor={false}
+                  content={({ active, payload }) => {
+                    if (active && payload && payload.length) {
+                      const item = payload[0]?.payload || {};
+                      return (
+                        <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "8px", padding: "8px 12px", fontSize: "12px", boxShadow: "0 4px 12px rgba(0,0,0,0.08)" }}>
+                          <div style={{ fontWeight: 700, color: "#1e293b", marginBottom: "2px" }}>{item.week}</div>
+                          <div>Status: <strong>{item.status || (item.submitted ? "Submitted" : "Not Submitted")}</strong></div>
+                          {item.percentage > 0 && <div>Progress: <strong>+{item.percentage}%</strong></div>}
+                        </div>
+                      );
+                    }
+                    return null;
+                  }}
+                />
 
                 <Bar
                   dataKey="background"

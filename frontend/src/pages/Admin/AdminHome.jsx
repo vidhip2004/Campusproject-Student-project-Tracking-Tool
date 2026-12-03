@@ -64,6 +64,7 @@ function AdminHome() {
   const [backendStatusData, setBackendStatusData] = useState([]);
   const [backendMentorData, setBackendMentorData] = useState([]);
   const [backendReportData, setBackendReportData] = useState([]);
+  const [backendWeeklyData, setBackendWeeklyData] = useState([]);
   const [recentStudents, setRecentStudents] = useState([]);
   const [weeklySubmissions, setWeeklySubmissions] = useState([]);
 
@@ -80,7 +81,7 @@ function AdminHome() {
       const [statsRes, studentsRes, weeklyRes] = await Promise.allSettled([
         fetch("http://localhost:8081/api/admin/dashboard-stats"),
         fetch("http://localhost:8081/api/studentAdminControls/all"),
-        fetch("http://localhost:8081/api/weekly-progress?facultyName=Disha%20Patel"),
+        fetch("http://localhost:8081/api/admin/weekly-progress"),
       ]);
 
       if (statsRes.status === "fulfilled" && statsRes.value.ok) {
@@ -105,6 +106,10 @@ function AdminHome() {
 
         if (data.reportData) {
           setBackendReportData(data.reportData);
+        }
+
+        if (data.weeklyProgressData) {
+          setBackendWeeklyData(data.weeklyProgressData);
         }
       }
 
@@ -137,14 +142,7 @@ function AdminHome() {
   // 1. Dynamic Project Status computed from live student records
   const dynamicProjectStatusData = useMemo(() => {
     if (recentStudents.length === 0) {
-      return backendStatusData.length > 0
-        ? backendStatusData
-        : [
-            { name: "Completed", value: 1 },
-            { name: "Approved", value: 1 },
-            { name: "In Progress", value: 2 },
-            { name: "Pending", value: 1 },
-          ];
+      return backendStatusData.length > 0 ? backendStatusData : [];
     }
 
     let completed = 0;
@@ -176,9 +174,7 @@ function AdminHome() {
   // 2. Dynamic Students By Mentor computed from live student records
   const dynamicMentorData = useMemo(() => {
     if (recentStudents.length === 0) {
-      return backendMentorData.length > 0
-        ? backendMentorData
-        : [{ mentor: "Disha Patel", students: 4 }];
+      return backendMentorData.length > 0 ? backendMentorData : [];
     }
 
     const mentorCounts = {};
@@ -193,46 +189,92 @@ function AdminHome() {
     }));
   }, [recentStudents, backendMentorData]);
 
-  // 3. Dynamic Weekly Submissions Breakdown (Weeks 1 to 6)
+  // 3. Dynamic Weekly Submissions Breakdown (Across all students, Weeks 1..N)
   const dynamicWeeklyData = useMemo(() => {
-    const weeks = ["Week 1", "Week 2", "Week 3", "Week 4", "Week 5", "Week 6"];
-    const weekMap = {};
-    weeks.forEach((wk) => {
-      weekMap[wk] = { week: wk, total: 0, approved: 0, needsReview: 0 };
-    });
+    const extractNum = (wk) => {
+      if (!wk) return 999;
+      const d = String(wk).replace(/\D+/g, "");
+      return d ? parseInt(d, 10) : 999;
+    };
 
     if (weeklySubmissions.length > 0) {
+      const maxNum = weeklySubmissions.reduce((max, item) => {
+        const n = extractNum(item.week);
+        return n < 999 && n > max ? n : max;
+      }, 0);
+      const count = Math.max(6, maxNum);
+      const weekMap = {};
+      for (let i = 1; i <= count; i++) {
+        const wk = `Week ${i}`;
+        weekMap[wk] = { week: wk, total: 0, approved: 0, needsReview: 0 };
+      }
+
       weeklySubmissions.forEach((item) => {
-        const wk = (item.week || "").trim();
-        if (weekMap[wk]) {
-          weekMap[wk].total += 1;
-          const st = (item.status || item.reviewStatus || "").toLowerCase();
-          if (st.includes("approv") || st.includes("complet")) {
-            weekMap[wk].approved += 1;
-          } else {
-            weekMap[wk].needsReview += 1;
-          }
+        const num = extractNum(item.week);
+        const wk = num < 999 ? `Week ${num}` : (item.week || "").trim();
+        if (!wk) return;
+        if (!weekMap[wk]) {
+          weekMap[wk] = { week: wk, total: 0, approved: 0, needsReview: 0 };
+        }
+        weekMap[wk].total += 1;
+        const st = (item.reviewStatus || item.status || "").toLowerCase();
+        if (st.includes("approv") || st.includes("complet")) {
+          weekMap[wk].approved += 1;
+        } else {
+          weekMap[wk].needsReview += 1;
         }
       });
+
+      return Object.values(weekMap);
     }
 
-    return Object.values(weekMap);
-  }, [weeklySubmissions]);
+    if (backendWeeklyData && backendWeeklyData.length > 0) {
+      return backendWeeklyData.map((w) => ({
+        week: w.week,
+        total: w.total || 0,
+        approved: w.approved || 0,
+        needsReview: (w.needsImprovement || 0) + (w.pending || 0),
+      }));
+    }
+
+    return Array.from({ length: 6 }, (_, i) => ({
+      week: `Week ${i + 1}`,
+      total: 0,
+      approved: 0,
+      needsReview: 0,
+    }));
+  }, [weeklySubmissions, backendWeeklyData]);
 
   // 4. Dynamic Monthly Trend Data
   const dynamicMonthlyData = useMemo(() => {
     if (backendReportData && backendReportData.length > 0) {
       return backendReportData;
     }
-    return [
-      { month: "Jan", reports: 2 },
-      { month: "Feb", reports: 5 },
-      { month: "Mar", reports: 8 },
-      { month: "Apr", reports: 12 },
-      { month: "May", reports: 14 },
-      { month: "Jun", reports: 20 },
-    ];
-  }, [backendReportData]);
+
+    // Derive rolling 6 months dynamically from current date & live weeklySubmissions
+    const months = [];
+    const now = new Date();
+    const counts = {};
+    for (let offset = 5; offset >= 0; offset--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+      const label = d.toLocaleString("en-US", { month: "short" });
+      months.push(label);
+      counts[label] = 0;
+    }
+
+    weeklySubmissions.forEach((item) => {
+      const ts = item.submittedAt || item.updatedAt || item.reviewedAt;
+      const d = ts ? new Date(ts) : now;
+      if (!isNaN(d.getTime())) {
+        const label = d.toLocaleString("en-US", { month: "short" });
+        if (label in counts) {
+          counts[label] += 1;
+        }
+      }
+    });
+
+    return months.map((m) => ({ month: m, reports: counts[m] }));
+  }, [backendReportData, weeklySubmissions]);
 
   // Colors for Pie Slices
   const STATUS_COLORS = {
@@ -426,8 +468,8 @@ function AdminHome() {
         {/* Reports / Progress */}
         <div
           className="dashboard-card"
-          onClick={() => navigate("/admin-dashboard/notifications")}
-          title="Click to view progress reports"
+          onClick={() => navigate("/admin-dashboard/weekly-reviews")}
+          title="Click to view all weekly progress reports"
         >
           <div className="card-icon card-icon-green">
             <FaFileAlt />
@@ -565,7 +607,7 @@ function AdminHome() {
                 <h2>Reports & Submissions</h2>
                 <p>
                   {reportChartMode === "week"
-                    ? "Submissions per week (Weeks 1 to 6)"
+                    ? `Submissions per week (Weeks 1 to ${dynamicWeeklyData.length})`
                     : "Monthly submission volume"}
                 </p>
               </div>

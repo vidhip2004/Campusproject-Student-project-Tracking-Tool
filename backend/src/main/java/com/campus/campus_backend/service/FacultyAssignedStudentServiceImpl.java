@@ -5,6 +5,7 @@ import com.campus.campus_backend.entity.Faculty;
 import com.campus.campus_backend.entity.MentorAssignment;
 import com.campus.campus_backend.entity.Student;
 import com.campus.campus_backend.entity.SubmitProposal;
+import com.campus.campus_backend.entity.WeeklyProgress;
 import com.campus.campus_backend.repository.FinalSubmissionRepository;
 import com.campus.campus_backend.repository.MentorAssignmentRepository;
 import com.campus.campus_backend.repository.StudentRepository;
@@ -14,9 +15,12 @@ import com.campus.campus_backend.repository.WeeklyProgressRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class FacultyAssignedStudentServiceImpl
@@ -168,7 +172,24 @@ public class FacultyAssignedStudentServiceImpl
             String status,
             SubmitProposal proposal
     ) {
-        int progress = calculateStudentProgress(student.getId(), proposal);
+        List<WeeklyProgress> weeklyList = student.getId() != null
+                ? weeklyProgressRepository.findByStudentId(student.getId())
+                : Collections.emptyList();
+
+        List<FacultyAssignedStudentDTO.WeeklySubmissionDateDTO> weeklySubmissions = weeklyList.stream()
+                .sorted(Comparator
+                        .comparingInt((WeeklyProgress wp) -> extractWeekNumber(wp.getWeek()))
+                        .thenComparing(wp -> wp.getProgressId() != null ? wp.getProgressId() : Integer.MAX_VALUE))
+                .map(wp -> new FacultyAssignedStudentDTO.WeeklySubmissionDateDTO(
+                        wp.getWeek(),
+                        wp.getStatus(),
+                        wp.getPercentage(),
+                        wp.getSubmittedAt(),
+                        wp.getUpdatedAt()
+                ))
+                .collect(Collectors.toList());
+
+        int progress = calculateStudentProgress(student.getId(), proposal, weeklyList.size());
         return new FacultyAssignedStudentDTO(
                 student.getId(),
                 student.getFullName(),
@@ -176,11 +197,23 @@ public class FacultyAssignedStudentServiceImpl
                 student.getDepartment(),
                 project,
                 progress,
-                status
+                status,
+                weeklySubmissions
         );
     }
 
-    private int calculateStudentProgress(Integer studentId, SubmitProposal proposal) {
+    private int extractWeekNumber(String week) {
+        if (week == null) return Integer.MAX_VALUE;
+        String digits = week.replaceAll("\\D+", "");
+        if (digits.isEmpty()) return Integer.MAX_VALUE;
+        try {
+            return Integer.parseInt(digits);
+        } catch (NumberFormatException e) {
+            return Integer.MAX_VALUE;
+        }
+    }
+
+    private int calculateStudentProgress(Integer studentId, SubmitProposal proposal, int weeklyCount) {
         if (studentId == null) return 0;
         int progress = 0;
         if (proposal != null) {
@@ -189,8 +222,7 @@ public class FacultyAssignedStudentServiceImpl
                 progress += 10; // Proposal approved
             }
         }
-        long weeklyCount = weeklyProgressRepository.countByStudentId(studentId);
-        progress += Math.min(5, (int) weeklyCount) * 10; // Up to 50% for weekly progress reports
+        progress += Math.min(5, weeklyCount) * 10; // Up to 50% for weekly progress reports
 
         if (finalSubmissionRepository.existsByStudentId(studentId)) {
             progress += 20; // Final project submitted

@@ -18,6 +18,15 @@ public class ProposalResponseDTO {
     private String status;
     private String comments;
     private String submissionDate;
+    private Integer groupNumber;
+    private String leaderName;
+    private String leaderEnrollment;
+    private String leaderEmail;
+    private String leaderMobile;
+    private String member2Email;
+    private String member2Mobile;
+    private String member3Email;
+    private String member3Mobile;
 
     public ProposalResponseDTO() {
     }
@@ -148,5 +157,77 @@ public class ProposalResponseDTO {
 
     public void setProposalFile(String proposalFile) {
         this.proposalFile = proposalFile;
+    }
+
+    public Integer getGroupNumber() {
+        return groupNumber;
+    }
+
+    public void setGroupNumber(Integer groupNumber) {
+        this.groupNumber = groupNumber;
+    }
+
+    public String getLeaderName() {
+        return leaderName;
+    }
+
+    public void setLeaderName(String leaderName) {
+        this.leaderName = leaderName;
+    }
+
+    public String getLeaderEnrollment() {
+        return leaderEnrollment;
+    }
+
+    public void setLeaderEnrollment(String leaderEnrollment) {
+        this.leaderEnrollment = leaderEnrollment;
+    }
+
+    public String getLeaderEmail() {
+        return leaderEmail;
+    }
+
+    public void setLeaderEmail(String leaderEmail) {
+        this.leaderEmail = leaderEmail;
+    }
+
+    public String getLeaderMobile() {
+        return leaderMobile;
+    }
+
+    public void setLeaderMobile(String leaderMobile) {
+        this.leaderMobile = leaderMobile;
+    }
+
+    public String getMember2Email() {
+        return member2Email;
+    }
+
+    public void setMember2Email(String member2Email) {
+        this.member2Email = member2Email;
+    }
+
+    public String getMember2Mobile() {
+        return member2Mobile;
+    }
+
+    public void setMember2Mobile(String member2Mobile) {
+        this.member2Mobile = member2Mobile;
+    }
+
+    public String getMember3Email() {
+        return member3Email;
+    }
+
+    public void setMember3Email(String member3Email) {
+        this.member3Email = member3Email;
+    }
+
+    public String getMember3Mobile() {
+        return member3Mobile;
+    }
+
+    public void setMember3Mobile(String member3Mobile) {
+        this.member3Mobile = member3Mobile;
     }
 }

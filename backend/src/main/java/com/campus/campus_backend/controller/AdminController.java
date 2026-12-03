@@ -136,7 +136,7 @@ public class AdminController {
                 .collect(Collectors.toList());
         dto.setMentorData(mentorItems);
 
-        // 3. DYNAMIC WEEKLY PROGRESS BREAKDOWN (Weeks 1 to 6)
+        // 3. DYNAMIC WEEKLY PROGRESS BREAKDOWN (Weeks 1..6 plus any extra weeks)
         Map<Integer, com.campus.campus_backend.entity.WeeklyReview> reviewMap = allReviews.stream()
                 .collect(Collectors.toMap(
                         com.campus.campus_backend.entity.WeeklyReview::getProgressId,
@@ -144,18 +144,27 @@ public class AdminController {
                         (r1, r2) -> r1
                 ));
 
-        String[] standardWeeks = {"Week 1", "Week 2", "Week 3", "Week 4", "Week 5", "Week 6"};
+        int maxWeekNum = allWeekly.stream()
+                .mapToInt(w -> extractWeekNumber(w.getWeek()))
+                .filter(n -> n > 0 && n < 999)
+                .max()
+                .orElse(6);
+        int totalWeeks = Math.max(6, maxWeekNum);
+
         List<AdminDashboardDTO.WeeklyProgressItem> weeklyList = new ArrayList<>();
-        for (String wk : standardWeeks) {
+        for (int i = 1; i <= totalWeeks; i++) {
+            String wk = "Week " + i;
+            String wkShort = "W" + i;
             List<com.campus.campus_backend.entity.WeeklyProgress> listForWk = allWeekly.stream()
-                    .filter(w -> w.getWeek() != null && w.getWeek().trim().equalsIgnoreCase(wk))
+                    .filter(w -> w.getWeek() != null &&
+                            (w.getWeek().trim().equalsIgnoreCase(wk) || w.getWeek().trim().equalsIgnoreCase(wkShort)))
                     .collect(Collectors.toList());
 
             long totalWk = listForWk.size();
             long approvedWk = listForWk.stream()
                     .filter(w -> {
                         var rev = reviewMap.get(w.getProgressId());
-                        String s = rev != null ? rev.getReviewStatus() : w.getStatus();
+                        String s = rev != null && rev.getReviewStatus() != null ? rev.getReviewStatus() : w.getStatus();
                         return s != null && s.equalsIgnoreCase("Approved");
                     })
                     .count();
@@ -163,7 +172,7 @@ public class AdminController {
             long needsImpWk = listForWk.stream()
                     .filter(w -> {
                         var rev = reviewMap.get(w.getProgressId());
-                        String s = rev != null ? rev.getReviewStatus() : w.getStatus();
+                        String s = rev != null && rev.getReviewStatus() != null ? rev.getReviewStatus() : w.getStatus();
                         return s != null && (s.equalsIgnoreCase("Needs Improvement") || s.equalsIgnoreCase("CHANGES_REQUESTED"));
                     })
                     .count();
@@ -174,26 +183,21 @@ public class AdminController {
         }
         dto.setWeeklyProgressData(weeklyList);
 
-        // 4. DYNAMIC MONTHLY REPORTS DATA
+        // 4. DYNAMIC MONTHLY REPORTS DATA (Rolling 6-month window from live timestamps)
+        java.time.format.DateTimeFormatter monthFmt = java.time.format.DateTimeFormatter.ofPattern("MMM", java.util.Locale.ENGLISH);
+        java.time.YearMonth currentYm = java.time.YearMonth.now();
         Map<String, Long> monthlyCounts = new java.util.LinkedHashMap<>();
-        String[] defaultMonths = {"Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-        for (String m : defaultMonths) {
-            monthlyCounts.put(m, 0L);
+        for (int offset = 5; offset >= 0; offset--) {
+            monthlyCounts.put(currentYm.minusMonths(offset).format(monthFmt), 0L);
         }
 
-        java.time.format.DateTimeFormatter monthFmt = java.time.format.DateTimeFormatter.ofPattern("MMM", java.util.Locale.ENGLISH);
-        long recordedMonthCount = 0;
-        for (var r : allReviews) {
-            if (r.getReviewedAt() != null) {
-                String mName = r.getReviewedAt().format(monthFmt);
-                monthlyCounts.put(mName, monthlyCounts.getOrDefault(mName, 0L) + 1);
-                recordedMonthCount++;
-            }
-        }
-        long unassignedProgress = totalWeeklyProgressCount - recordedMonthCount;
-        if (unassignedProgress > 0) {
-            String currMonth = java.time.LocalDateTime.now().format(monthFmt);
-            monthlyCounts.put(currMonth, monthlyCounts.getOrDefault(currMonth, 0L) + unassignedProgress);
+        for (var wp : allWeekly) {
+            var rev = reviewMap.get(wp.getProgressId());
+            java.time.LocalDateTime ts = wp.getSubmittedAt() != null
+                    ? wp.getSubmittedAt()
+                    : (rev != null && rev.getReviewedAt() != null ? rev.getReviewedAt() : java.time.LocalDateTime.now());
+            String mName = ts.format(monthFmt);
+            monthlyCounts.put(mName, monthlyCounts.getOrDefault(mName, 0L) + 1);
         }
 
         List<AdminDashboardDTO.ReportDataItem> reportItems = monthlyCounts.entrySet().stream()
@@ -202,5 +206,103 @@ public class AdminController {
         dto.setReportData(reportItems);
 
         return ResponseEntity.ok(dto);
+    }
+
+    // =========================================================
+    // ADMIN - ALL WEEKLY PROGRESS REPORTS (LIVE, ACROSS ALL STUDENTS)
+    // =========================================================
+
+    @GetMapping("/weekly-progress")
+    public ResponseEntity<List<Map<String, Object>>> getAllWeeklyProgressForAdmin() {
+        List<com.campus.campus_backend.entity.WeeklyProgress> allWeekly = weeklyProgressRepository.findAll();
+        Map<Integer, com.campus.campus_backend.entity.WeeklyReview> reviewMap = weeklyReviewRepository.findAll().stream()
+                .collect(Collectors.toMap(
+                        com.campus.campus_backend.entity.WeeklyReview::getProgressId,
+                        r -> r,
+                        (r1, r2) -> r1
+                ));
+
+        Map<Integer, SubmitProposal> proposalByStudent = new java.util.HashMap<>();
+        for (SubmitProposal p : submitProposalRepository.findAll()) {
+            if (p.getStudent() != null && p.getStudent().getId() != null) {
+                proposalByStudent.put(p.getStudent().getId(), p);
+            }
+        }
+
+        Map<Integer, com.campus.campus_backend.entity.MentorAssignment> mentorByStudent = new java.util.HashMap<>();
+        for (var ma : mentorAssignmentRepository.findAll()) {
+            if (ma.getStudent() != null && ma.getStudent().getId() != null) {
+                mentorByStudent.put(ma.getStudent().getId(), ma);
+            }
+        }
+
+        List<Map<String, Object>> result = allWeekly.stream()
+                .sorted((a, b) -> {
+                    int wA = extractWeekNumber(a.getWeek());
+                    int wB = extractWeekNumber(b.getWeek());
+                    if (wA != wB) return Integer.compare(wB, wA);
+                    return Integer.compare(
+                            b.getProgressId() != null ? b.getProgressId() : 0,
+                            a.getProgressId() != null ? a.getProgressId() : 0
+                    );
+                })
+                .map(wp -> {
+                    Map<String, Object> row = new java.util.LinkedHashMap<>();
+                    var st = wp.getStudent();
+                    Integer stId = st != null ? st.getId() : null;
+                    SubmitProposal prop = stId != null ? proposalByStudent.get(stId) : null;
+                    var ma = stId != null ? mentorByStudent.get(stId) : null;
+                    var rev = reviewMap.get(wp.getProgressId());
+
+                    String effectiveStatus = rev != null && rev.getReviewStatus() != null && !rev.getReviewStatus().isBlank()
+                            ? rev.getReviewStatus()
+                            : (wp.getStatus() != null ? wp.getStatus() : "Submitted");
+
+                    String guide = (ma != null && ma.getMentor() != null && !ma.getMentor().isBlank())
+                            ? ma.getMentor()
+                            : (prop != null && prop.getGuideName() != null ? prop.getGuideName() : "Not Assigned");
+
+                    String projectTitle = (wp.getProjectTitle() != null && !wp.getProjectTitle().isBlank() && !"Project".equalsIgnoreCase(wp.getProjectTitle()))
+                            ? wp.getProjectTitle()
+                            : (prop != null && prop.getProjectTitle() != null ? prop.getProjectTitle()
+                            : (ma != null && ma.getProject() != null ? ma.getProject() : "Untitled Project"));
+
+                    row.put("progressId", wp.getProgressId());
+                    row.put("studentId", stId);
+                    row.put("studentName", st != null && st.getFullName() != null ? st.getFullName() : "Student");
+                    row.put("enrollmentNo", st != null && st.getEnrollmentNo() != null ? st.getEnrollmentNo() : "-");
+                    row.put("department", st != null && st.getDepartment() != null ? st.getDepartment() : (ma != null && ma.getDepartment() != null ? ma.getDepartment() : "-"));
+                    row.put("groupNumber", ma != null && ma.getGroupNumber() != null ? "GRP-" + ma.getGroupNumber() : (prop != null ? "PRJ-" + prop.getProposalId() : "-"));
+                    row.put("projectTitle", projectTitle);
+                    row.put("guideName", guide);
+                    row.put("week", wp.getWeek());
+                    row.put("progressTitle", wp.getProgressTitle());
+                    row.put("workCompleted", wp.getWorkCompleted());
+                    row.put("status", wp.getStatus() != null ? wp.getStatus() : "Submitted");
+                    row.put("reviewStatus", effectiveStatus);
+                    row.put("percentage", wp.getPercentage() != null ? wp.getPercentage() : 0);
+                    row.put("challenges", wp.getChallenges());
+                    row.put("nextPlan", wp.getNextPlan());
+                    row.put("fileName", wp.getFileName());
+                    row.put("facultyFeedback", rev != null ? rev.getFacultyFeedback() : null);
+                    row.put("submittedAt", wp.getSubmittedAt());
+                    row.put("updatedAt", wp.getUpdatedAt());
+                    row.put("reviewedAt", rev != null ? rev.getReviewedAt() : null);
+                    return row;
+                })
+                .collect(Collectors.toList());
+
+        return ResponseEntity.ok(result);
+    }
+
+    private int extractWeekNumber(String week) {
+        if (week == null) return 999;
+        String digits = week.replaceAll("\\D+", "");
+        if (digits.isEmpty()) return 999;
+        try {
+            return Integer.parseInt(digits);
+        } catch (NumberFormatException e) {
+            return 999;
+        }
     }
 }

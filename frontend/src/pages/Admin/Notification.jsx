@@ -2,26 +2,7 @@ import { useState } from "react";
 import "./Notification.css";
 
 function Notification() {
-  const [notifications, setNotifications] = useState([
-    {
-      id: 1,
-      title: "Project Submission",
-      recipient: "All Students",
-      category: "Project",
-      priority: "High",
-      date: "2026-07-25",
-      status: "Sent",
-    },
-    {
-      id: 2,
-      title: "Mentor Meeting",
-      recipient: "All Mentors",
-      category: "Meeting",
-      priority: "Medium",
-      date: "2026-07-26",
-      status: "Scheduled",
-    },
-  ]);
+  const [notifications, setNotifications] = useState([]);
 
   const [form, setForm] = useState({
     title: "",

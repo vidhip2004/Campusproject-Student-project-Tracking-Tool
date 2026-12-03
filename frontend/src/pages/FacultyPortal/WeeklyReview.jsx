@@ -1,6 +1,37 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import "./WeeklyReview.css";
+
+const DATE_TIME_FORMAT_OPTIONS = {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: true,
+};
+
+const formatSubmissionDateTime = (dateValue) => {
+  if (!dateValue) return "Date unavailable";
+  const raw = String(dateValue).trim();
+  if (!raw) return "Date unavailable";
+
+  if (typeof globalThis.Temporal !== "undefined") {
+    try {
+      const plainDateTime = globalThis.Temporal.PlainDateTime.from(raw);
+      return plainDateTime.toLocaleString(undefined, DATE_TIME_FORMAT_OPTIONS);
+    } catch {
+      // Fall through to Intl.DateTimeFormat if input includes an offset or unexpected format
+    }
+  }
+
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    return "Date unavailable";
+  }
+
+  return new Intl.DateTimeFormat(undefined, DATE_TIME_FORMAT_OPTIONS).format(parsed);
+};
 
 function WeeklyReview() {
   const WEEKLY_PROGRESS_API =
@@ -75,16 +106,33 @@ function WeeklyReview() {
     );
   };
 
+  const availableWeeks = useMemo(() => {
+    const extractNum = (wk) => {
+      if (!wk) return 999;
+      const d = String(wk).replace(/\D+/g, "");
+      return d ? parseInt(d, 10) : 999;
+    };
+    const weekSet = new Set(["Week 1", "Week 2", "Week 3", "Week 4", "Week 5", "Week 6"]);
+    weeklyData.forEach((item) => {
+      if (item.week && item.week.trim()) {
+        weekSet.add(item.week.trim());
+      }
+    });
+    return Array.from(weekSet).sort((a, b) => extractNum(a) - extractNum(b));
+  }, [weeklyData]);
+
   // =========================================================
   // SEARCH + FILTER
   // =========================================================
 
   const filteredData = weeklyData.filter((item) => {
     const studentName = getStudentName(item);
+    const projectTitle = item.projectTitle || "";
+    const query = search.toLowerCase();
 
-    const matchesSearch = studentName
-      .toLowerCase()
-      .includes(search.toLowerCase());
+    const matchesSearch =
+      studentName.toLowerCase().includes(query) ||
+      projectTitle.toLowerCase().includes(query);
 
     const matchesWeek =
       selectedWeekFilter === "" ||
@@ -231,7 +279,7 @@ function WeeklyReview() {
 
         <input
           type="text"
-          placeholder="Search Student..."
+          placeholder="Search Student or Project Title..."
           value={search}
           onChange={(e) =>
             setSearch(e.target.value)
@@ -248,14 +296,11 @@ function WeeklyReview() {
             All Weeks
           </option>
 
-          <option value="Week 1">Week 1</option>
-          <option value="Week 2">Week 2</option>
-          <option value="Week 3">Week 3</option>
-          <option value="Week 4">Week 4</option>
-          <option value="Week 5">Week 5</option>
-          <option value="Week 6">Week 6</option>
-          <option value="Week 7">Week 7</option>
-          <option value="Week 8">Week 8</option>
+          {availableWeeks.map((wk) => (
+            <option key={wk} value={wk}>
+              {wk}
+            </option>
+          ))}
         </select>
 
       </div>
@@ -307,117 +352,58 @@ function WeeklyReview() {
 
 
       {/* =====================================================
-          CARDS
+          WEEKLY SUBMISSIONS TABLE
       ===================================================== */}
 
       {!loading &&
         filteredData.length > 0 && (
-          <div className="weekly-grid">
+          <div
+            className="weekly-table-container"
+            tabIndex={0}
+            role="region"
+            aria-label="Weekly Review Submissions Table"
+          >
+            <table className="weekly-review-table">
+              <thead>
+                <tr>
+                  <th>Project Title</th>
+                  <th>Student Name</th>
+                  <th>Week Number</th>
+                  <th>Submission Date</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredData.map((item) => {
+                  const studentName = getStudentName(item);
+                  const projectTitle = item.projectTitle || "Project Title Not Available";
+                  const week = item.week || "Week Not Available";
+                  const submissionDate = formatSubmissionDateTime(
+                    item.submittedAt || item.updatedAt
+                  );
 
-            {filteredData.map((item) => {
-              const studentName =
-                getStudentName(item);
-
-              const week =
-                item.week ||
-                "Week Not Available";
-
-              const progress =
-                item.percentage ??
-                item.progress ??
-                0;
-
-              const status =
-                item.status ||
-                "Submitted";
-
-              return (
-                <div
-                  className="weekly-card"
-                  key={
-                    item.progressId ||
-                    item.id
-                  }
-                >
-
-                  <div className="weekly-top">
-
-                    <div className="student-info">
-
-                      <h3>
-                        {studentName}
-                      </h3>
-
-                      {item.studentId && (
-                        <span>
-                          Student ID: {item.studentId}
-                        </span>
-                      )}
-
-                    </div>
-
-                    <span
-                      className={
-                        status === "Approved"
-                          ? "status-approved"
-                          : status ===
-                            "Needs Improvement"
-                          ? "status-improvement"
-                          : "status-submitted"
-                      }
-                    >
-                      {status === "Needs Improvement" ? "Changes Requested" : status === "Submitted" ? "Submitted — Pending Review" : status}
-                    </span>
-
-                  </div>
-
-
-                  <div className="week-row">
-                    {week}
-                  </div>
-
-
-                  <div className="progress-container">
-
-                    <div className="progress-header">
-
-                      <span>
-                        Progress
-                      </span>
-
-                      <strong>
-                        {progress}%
-                      </strong>
-
-                    </div>
-
-                    <div className="progress-bar">
-
-                      <div
-                        className="progress-fill"
-                        style={{
-                          width: `${progress}%`,
-                        }}
-                      />
-
-                    </div>
-
-                  </div>
-
-
-                  <button
-                    className="view-btn"
-                    onClick={() =>
-                      openReview(item)
-                    }
-                  >
-                    View Full Review
-                  </button>
-
-                </div>
-              );
-            })}
-
+                  return (
+                    <tr key={item.progressId || item.id}>
+                      <td className="weekly-project-cell">{projectTitle}</td>
+                      <td>{studentName}</td>
+                      <td>
+                        <span className="week-pill">{week}</span>
+                      </td>
+                      <td className="weekly-date-cell">{submissionDate}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="view-btn"
+                          onClick={() => openReview(item)}
+                        >
+                          View
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
 

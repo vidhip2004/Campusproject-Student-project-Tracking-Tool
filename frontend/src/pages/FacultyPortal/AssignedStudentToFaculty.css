@@ -34,6 +34,26 @@
     min-width:250px;
 }
 
+.refresh-btn{
+    padding:12px 18px;
+    border:none;
+    background:#2f80ed;
+    color:white;
+    border-radius:8px;
+    font-size:15px;
+    font-weight:500;
+    cursor:pointer;
+}
+
+.refresh-btn:hover:not(:disabled){
+    background:#1768d6;
+}
+
+.refresh-btn:disabled{
+    opacity:0.7;
+    cursor:not-allowed;
+}
+
 .table-container{
     overflow-x:auto;
     background:white;
@@ -59,10 +79,87 @@ thead th{
 tbody td{
     padding:16px;
     border-bottom:1px solid #eee;
+    vertical-align:top;
 }
 
 tbody tr:hover{
     background:#f9fbff;
+}
+
+.weekly-dates-cell{
+    min-width:250px;
+}
+
+.weekly-dates-list{
+    list-style:none;
+    margin:0;
+    padding:0;
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+}
+
+.weekly-date-item{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    flex-wrap:wrap;
+    font-size:12.5px;
+    line-height:1.35;
+}
+
+.weekly-badge{
+    display:inline-flex;
+    align-items:center;
+    padding:2px 8px;
+    border-radius:999px;
+    font-size:11.5px;
+    font-weight:600;
+    white-space:nowrap;
+}
+
+.week-status-submitted{
+    background:#e0f2fe;
+    color:#0369a1;
+}
+
+.week-status-approved{
+    background:#dcfce7;
+    color:#15803d;
+}
+
+.week-status-changes{
+    background:#fef3c7;
+    color:#b45309;
+}
+
+.weekly-timestamp{
+    color:#334155;
+    font-weight:500;
+    white-space:nowrap;
+}
+
+.no-weekly-dates{
+    color:#64748b;
+    font-size:13px;
+    font-style:italic;
+}
+
+.modal-weekly-section{
+    margin-top:20px;
+    padding:15px;
+    background:#f8fafc;
+    border-radius:10px;
+    border:1px solid #e2e8f0;
+}
+
+.modal-weekly-section h4{
+    margin:0 0 10px 0;
+    color:#1e293b;
+}
+
+.modal-weekly-list{
+    gap:8px;
 }
 
 .progress-bar{
