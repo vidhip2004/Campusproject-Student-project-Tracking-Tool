@@ -18,7 +18,7 @@ function FacultyDashboard() {
   const [activities, setActivities] = useState([]);
   const [deadlines, setDeadlines] = useState([]);
   const [notices, setNotices] = useState([]);
-
+ const [guideName, setGuideName] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 

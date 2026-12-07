@@ -17,6 +17,8 @@ public class MentorAssignment {
     @Column(name = "group_number", nullable = false, unique = true)
     private Integer groupNumber;
 
+
+
     // =====================================================
     // PROJECT
     // =====================================================
@@ -76,6 +78,8 @@ public class MentorAssignment {
     public void setGroupNumber(Integer groupNumber) {
         this.groupNumber = groupNumber;
     }
+
+
 
     // =====================================================
     // PROJECT

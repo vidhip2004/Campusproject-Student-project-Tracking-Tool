@@ -32,9 +32,9 @@ function SubmitProposal() {
     technologyStack: [],
     otherTechnology: "",
     member2Name: "",
-    member2Enrollment: "",
-    member3Name: "",
-    member3Enrollment: "",
+    member2Enrollment: "" ,
+    member3Name: "" ,
+    member3Enrollment: "" ,
     description: "",
     proposal: null,
   });
@@ -109,7 +109,7 @@ function SubmitProposal() {
                 setGuideName(data.guideName || "Not Assigned");
                 setExistingFileName(data.proposalFile || "");
                 setFacultyRemarks(data.comments || "");
-
+                console.log("submmison form data" , data);
                 // Parse technology stack
                 let techList = [];
                 if (data.technologyStack) {

@@ -67,6 +67,8 @@ function GenerateMarksheet() {
       const data = await response.json();
       setStudents(data);
 
+      console.log("marksheet data of student: " , data)
+
       if (data.length > 0) {
         setSelectedStudentId(data[0].studentId);
         setSelectedStudent(data[0]);

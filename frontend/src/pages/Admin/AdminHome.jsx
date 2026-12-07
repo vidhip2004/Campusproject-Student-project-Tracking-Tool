@@ -160,7 +160,7 @@ function AdminHome() {
 
     const result = [];
     if (completed > 0) result.push({ name: "Completed", value: completed, color: "#10b981" });
-    if (approved > 0) result.push({ name: "Approved", value: approved, color: "#2563eb" });
+    if (approved > 0) result.push({ name: "Approved", value: approved, color: "#87CEEB" });
     if (inProgress > 0) result.push({ name: "In Progress", value: inProgress, color: "#f59e0b" });
     if (pending > 0) result.push({ name: "Pending", value: pending, color: "#ef4444" });
 
@@ -279,13 +279,13 @@ function AdminHome() {
   // Colors for Pie Slices
   const STATUS_COLORS = {
     Completed: "#10b981",
-    Approved: "#2563eb",
+    Approved: "#87CEEB",
     "In Progress": "#f59e0b",
     Pending: "#ef4444",
     "Pending / Unassigned": "#ef4444",
   };
 
-  const DEFAULT_PIE_COLORS = ["#2563eb", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"];
+  const DEFAULT_PIE_COLORS = ["#87CEEB", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"];
 
   const getStatusBadgeClass = (status) => {
     const s = (status || "").toUpperCase();
@@ -666,7 +666,7 @@ function AdminHome() {
                   <Bar
                     dataKey="approved"
                     name="Approved"
-                    fill="#10b981"
+                    fill="#87CEEB"
                     stackId="a"
                     radius={[0, 0, 0, 0]}
                     animationDuration={800}

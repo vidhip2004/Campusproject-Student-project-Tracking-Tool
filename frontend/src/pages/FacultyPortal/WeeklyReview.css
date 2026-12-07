@@ -34,8 +34,7 @@
     flex-wrap: wrap;
 }
 
-.weekly-toolbar input,
-.weekly-toolbar select {
+.weekly-toolbar input {
     padding: 12px 16px;
     border: 1px solid #d1d5db;
     border-radius: 8px;
@@ -51,14 +50,18 @@
     min-width: 240px;
 }
 
-.weekly-toolbar select {
-    min-width: 160px;
-}
-
-.weekly-toolbar input:focus,
-.weekly-toolbar select:focus {
+.weekly-toolbar input:focus {
     border-color: #2563eb;
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.weekly-toolbar {
+    width: 100%;
+}
+
+.weekly-toolbar input {
+    width: 100%;
+    box-sizing: border-box;
 }
 
 /* =========================================================
@@ -105,16 +108,20 @@
     border-radius: 14px;
     border: 1px solid #e2e8f0;
     box-shadow: 0 5px 18px rgba(0, 0, 0, 0.06);
+    container-type: inline-size;
 }
 
 .weekly-review-table {
     width: 100%;
     border-collapse: collapse;
-    min-width: 840px;
+    min-width: 900px;
 }
 
 .weekly-review-table thead {
     background: #2563eb;
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
 }
 
 .weekly-review-table thead th {
@@ -147,16 +154,40 @@
     color: #0f172a;
 }
 
-.week-pill {
-    display: inline-block;
-    padding: 5px 12px;
-    border-radius: 999px;
+.week-pill,
+.week-select {
+    min-width: 112px;
+    padding: 8px 30px 8px 12px;
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
     background: #eff6ff;
     color: #1d4ed8;
-    border: 1px solid #bfdbfe;
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 600;
-    white-space: nowrap;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.week-select:hover {
+    background: #dbeafe;
+    border-color: #93c5fd;
+}
+
+.week-select:focus-visible {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+}
+
+.week-select option {
+    background: #ffffff;
+    color: #1e293b;
+    font-weight: 500;
+}
+
+.weekly-student-cell {
+    font-weight: 600;
+    text-transform: capitalize;
 }
 
 .weekly-date-cell {

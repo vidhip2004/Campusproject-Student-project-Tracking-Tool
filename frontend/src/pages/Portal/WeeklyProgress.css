@@ -1378,3 +1378,97 @@
         justify-content: center;
     }
 }
+
+/* Proposal Approval Lock Banner & Disabled Form State */
+.proposal-lock-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 18px 22px;
+    margin-bottom: 22px;
+    border-radius: 12px;
+    border: 1.5px solid #fcd34d;
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+    color: #92400e;
+    flex-wrap: wrap;
+}
+
+.proposal-lock-left {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    flex: 1;
+    min-width: 260px;
+}
+
+.proposal-lock-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: #f59e0b;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    flex-shrink: 0;
+}
+
+.proposal-lock-text h3 {
+    margin: 0 0 4px 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: #78350f;
+}
+
+.proposal-lock-text p {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: #92400e;
+}
+
+.proposal-lock-comments {
+    margin-top: 6px !important;
+    padding: 6px 10px;
+    background: rgba(255, 255, 255, 0.7);
+    border-left: 3px solid #d97706;
+    border-radius: 6px;
+}
+
+.proposal-lock-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 18px;
+    border-radius: 8px;
+    background: #d97706;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background 0.2s ease, transform 0.15s ease;
+}
+
+.proposal-lock-action-btn:hover {
+    background: #b45309;
+    transform: translateY(-1px);
+}
+
+.weekly-form-fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+
+.submission-form-section.form-locked .weekly-form-fieldset {
+    opacity: 0.6;
+    pointer-events: none;
+}
+
+.submission-form-section.form-locked .doc-dropzone {
+    cursor: not-allowed;
+}

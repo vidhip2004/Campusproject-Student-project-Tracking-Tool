@@ -59,7 +59,7 @@ function MentorAssignment() {
           "Invalid assignments response"
         );
       }
-
+      console.log("data of mentor assignment: " , data);
       return data;
 
     } catch (error) {
@@ -101,7 +101,7 @@ function MentorAssignment() {
           "Invalid faculty response"
         );
       }
-
+      console.log("fetching faculty : " , data);
       return data;
 
     } catch (error) {
@@ -112,6 +112,22 @@ function MentorAssignment() {
       );
 
       throw error;
+    }
+  };
+
+
+  const fetchStudentMentorAssignments = async () => {
+    try {
+      const response = await fetch(`${API_URL}/students`);
+      if (!response.ok) {
+        return [];
+      }
+      const data = await response.json();
+      console.log(" student mentor assignment: " , data);
+      return Array.isArray(data) ? data : [];
+    } catch (error) {
+      console.error("FETCH STUDENT MENTOR ASSIGNMENTS ERROR:", error);
+      return [];
     }
   };
 
@@ -130,18 +146,38 @@ function MentorAssignment() {
 
         const [
           assignmentsData,
-          facultyData
+          facultyData,
+          studentAssignmentsData
         ] = await Promise.all([
           fetchAssignments(),
-          fetchFaculty()
+          fetchFaculty(),
+          fetchStudentMentorAssignments()
         ]);
 
         if (cancelled) {
           return;
         }
 
+        const studentByGroup = new Map(
+          studentAssignmentsData
+            .filter((item) => item && item.groupNumber != null)
+            .map((item) => [Number(item.groupNumber), item])
+        );
+
+        const mergedAssignments = assignmentsData.map((assignment) => {
+          const match =
+            assignment.groupNumber != null
+              ? studentByGroup.get(Number(assignment.groupNumber))
+              : null;
+          return {
+            ...assignment,
+            studentId: assignment.studentId ?? match?.studentId ?? null,
+            studentName: match?.fullName || assignment.studentName || "",
+          };
+        });
+
         setAssignments(
-          assignmentsData
+          mergedAssignments
         );
 
         setFacultyList(
@@ -209,7 +245,8 @@ function MentorAssignment() {
             method: "DELETE",
           }
         );
-
+       
+         console.log("deleted assigned student: " , response);
       if (!response.ok) {
 
         throw new Error(
@@ -309,7 +346,17 @@ function MentorAssignment() {
                 previousAssignments.map(
                     (assignment) =>
                         assignment.id === assignmentId
-                            ? updatedAssignment
+                            ? {
+                                ...updatedAssignment,
+                                studentId:
+                                  updatedAssignment.studentId ??
+                                  assignment.studentId ??
+                                  null,
+                                studentName:
+                                  updatedAssignment.studentName ||
+                                  assignment.studentName ||
+                                  "",
+                              }
                             : assignment
                 )
         );
@@ -364,6 +411,13 @@ function MentorAssignment() {
 
           ||
 
+          // Student Name
+          (assignment.studentName || "")
+            .toLowerCase()
+            .includes(search)
+
+          ||
+
           // Project
           (assignment.project || "")
             .toLowerCase()
@@ -413,6 +467,10 @@ function MentorAssignment() {
         assignment.status === "Pending"
     ).length;
 
+  // const activeCounts = assignments.filter(
+  //   (assignment) => 
+  //       assignment.status === "Active"
+  // ).length;
 
   // =====================================================
   // OPEN EDIT
@@ -522,6 +580,23 @@ function MentorAssignment() {
 
       </div>
 
+      
+        {/* Active */}
+
+        {/* <div className="mentor-card">
+
+          <h2>
+            {activeCounts}
+          </h2>
+
+          <p>
+            Active
+          </p>
+
+        </div>
+
+      </div> */}
+
 
       {/* =================================================
           SEARCH
@@ -531,7 +606,7 @@ function MentorAssignment() {
 
         <input
           type="text"
-          placeholder="Search Group Number, Project or Mentor..."
+          placeholder="Search Group Number, Student Name, Project or Mentor..."
           value={searchTerm}
           onChange={(event) =>
             setSearchTerm(
@@ -572,6 +647,10 @@ function MentorAssignment() {
                 </th>
 
                 <th>
+                  Student Name
+                </th>
+
+                <th>
                   Project
                 </th>
 
@@ -606,7 +685,7 @@ function MentorAssignment() {
 
                 <tr>
 
-                  <td colSpan="6">
+                  <td colSpan="7">
 
                     No assignments found.
 
@@ -630,6 +709,18 @@ function MentorAssignment() {
                       <td>
 
                         {assignment.groupNumber}
+
+                      </td>
+
+
+                      {/* =================================================
+                          STUDENT NAME
+                      ================================================= */}
+
+                      <td className="student-name-cell">
+
+                        {assignment.studentName ||
+                          "-"}
 
                       </td>
 

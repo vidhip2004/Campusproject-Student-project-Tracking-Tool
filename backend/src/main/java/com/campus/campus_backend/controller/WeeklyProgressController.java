@@ -1,5 +1,6 @@
 package com.campus.campus_backend.controller;
 
+import com.campus.campus_backend.dto.weekly.StudentWeeklyProgressGroupDTO;
 import com.campus.campus_backend.dto.weekly.WeeklyProgressRequestDTO;
 import com.campus.campus_backend.dto.weekly.WeeklyProgressResponseDTO;
 import com.campus.campus_backend.service.WeeklyProgressService;
@@ -110,6 +111,36 @@ public class WeeklyProgressController {
     ) {
         return ResponseEntity.ok(
                 weeklyProgressService.getAllProgress(facultyId, facultyName)
+        );
+    }
+
+    // =====================================================
+    // FACULTY - GET WEEKLY PROGRESS GROUPED BY STUDENT
+    // =====================================================
+
+    @GetMapping("/students")
+    public ResponseEntity<List<StudentWeeklyProgressGroupDTO>> getGroupedProgressForFaculty(
+            @RequestParam(required = false) Long facultyId,
+            @RequestParam(required = false) String facultyName
+    ) {
+        return ResponseEntity.ok(
+                weeklyProgressService.getGroupedProgressForFaculty(facultyId, facultyName)
+        );
+    }
+
+    // =====================================================
+    // FACULTY - GET SPECIFIC WEEK PROGRESS FOR A STUDENT
+    // =====================================================
+
+    @GetMapping("/student/{studentId}/week")
+    public ResponseEntity<WeeklyProgressResponseDTO> getStudentProgressByWeekForFaculty(
+            @PathVariable Integer studentId,
+            @RequestParam String week,
+            @RequestParam(required = false) Long facultyId,
+            @RequestParam(required = false) String facultyName
+    ) {
+        return ResponseEntity.ok(
+                weeklyProgressService.getStudentProgressByWeekForFaculty(studentId, week, facultyId, facultyName)
         );
     }
 

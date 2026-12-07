@@ -149,7 +149,6 @@ function FacultyStudentAllocation() {
       student.student2Name,
 
       student.student3EnrollmentNo,
-
       student.student3Name,
 
       student.facultyGuide,
@@ -447,19 +446,19 @@ function FacultyStudentAllocation() {
                     </td>
 
                     <td>
-                      {student.student2EnrollmentNo}
+                      {student.student2EnrollmentNo || "-" }
                     </td>
 
                     <td>
-                      {student.student2Name}
+                      {student.student2Name || "-"}
                     </td>
 
                     <td>
-                      {student.student3EnrollmentNo}
+                      {student.student3EnrollmentNo || "-"}
                     </td>
 
                     <td>
-                      {student.student3Name}
+                      {student.student3Name || "-"} 
                     </td>
 
                     <td>

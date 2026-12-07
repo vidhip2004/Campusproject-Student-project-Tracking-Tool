@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import { Link } from "react-router-dom";
 import "./WeeklyProgress.css";
 import {
   FaCalendarAlt,
@@ -43,6 +44,8 @@ function WeeklyProgress() {
   });
 
   const [projectTitle, setProjectTitle] = useState("Loading project title...");
+  const [proposalStatus, setProposalStatus] = useState("");
+  const [proposalComments, setProposalComments] = useState("");
   const [weeklyList, setWeeklyList] = useState([]);
   const [extraWeekCount, setExtraWeekCount] = useState(6);
   const [errors, setErrors] = useState({});
@@ -97,6 +100,7 @@ function WeeklyProgress() {
           "X-Student-Id": String(studentId),
         },
       });
+      console.log("");
       if (res.ok) {
         const list = await res.json();
         const safeList = Array.isArray(list) ? list : [];
@@ -185,21 +189,31 @@ function WeeklyProgress() {
           studentId: String(activeStudentId),
         }));
 
-        // 1. Fetch dynamic project title from proposal
+        // 1. Fetch dynamic project title and approval status from proposal
         try {
           const propRes = await fetch(`http://localhost:8081/proposal/student/${activeStudentId}`);
           if (propRes.ok) {
             const propData = await propRes.json();
-            if (propData && propData.projectTitle) {
-              setProjectTitle(propData.projectTitle);
-            } else {
-              setProjectTitle(student?.projectTitle || student?.project || "My Academic Project");
+            if (isMounted) {
+              setProposalStatus(String(propData?.status || "PENDING").trim().toUpperCase());
+              setProposalComments(propData?.comments || "");
+              if (propData && propData.projectTitle) {
+                setProjectTitle(propData.projectTitle);
+              } else {
+                setProjectTitle(student?.projectTitle || student?.project || "My Academic Project");
+              }
             }
-          } else {
+          } else if (isMounted) {
+            setProposalStatus("NOT_SUBMITTED");
+            setProposalComments("");
             setProjectTitle(student?.projectTitle || student?.project || "My Academic Project");
           }
         } catch {
-          setProjectTitle(student?.projectTitle || student?.project || "My Academic Project");
+          if (isMounted) {
+            setProposalStatus("UNKNOWN");
+            setProposalComments("");
+            setProjectTitle(student?.projectTitle || student?.project || "My Academic Project");
+          }
         }
 
         // 2. Fetch all submitted weeks for this student
@@ -343,6 +357,11 @@ function WeeklyProgress() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    if (!isProposalApproved) {
+      alert("You cannot submit weekly progress until your project proposal is approved by your faculty.");
+      return;
+    }
+
     if (!form.studentId) {
       alert("Student ID missing. Please log in again.");
       return;
@@ -445,6 +464,47 @@ function WeeklyProgress() {
   const approvedWeeksCount = weeklyList.filter((w) => w.status === "Approved").length;
   const changesRequestedCount = weeklyList.filter((w) => w.status === "Needs Improvement").length;
   const isCurrentWeekApproved = currentWeekRecord?.status === "Approved";
+  const normalizedProposalStatus = String(proposalStatus || "").trim().toUpperCase();
+  const isProposalApproved = normalizedProposalStatus === "APPROVED";
+  const isFormLocked = !loading && !isProposalApproved;
+
+  const getProposalLockMessage = () => {
+    if (normalizedProposalStatus === "NOT_SUBMITTED") {
+      return {
+        title: "Project Proposal Required",
+        body: "You have not submitted your project proposal yet. Submit your proposal and wait for faculty approval before submitting weekly progress.",
+        cta: "Submit Proposal",
+      };
+    }
+    if (normalizedProposalStatus === "CHANGES_REQUESTED") {
+      return {
+        title: "Proposal Changes Requested",
+        body: "Your faculty requested changes to your project proposal. Update your proposal and get it approved before submitting weekly progress.",
+        cta: "Update Proposal",
+      };
+    }
+    if (normalizedProposalStatus === "REJECTED") {
+      return {
+        title: "Proposal Rejected",
+        body: "Your project proposal was rejected. Weekly progress submission remains locked until a proposal is approved by your faculty.",
+        cta: "View / Resubmit Proposal",
+      };
+    }
+    if (normalizedProposalStatus === "UNKNOWN") {
+      return {
+        title: "Unable to Verify Proposal Approval",
+        body: "Could not confirm that your project proposal has been approved by your faculty. Please ensure your proposal is approved before submitting weekly progress.",
+        cta: "Check Proposal Status",
+      };
+    }
+    return {
+      title: "Waiting for Faculty Proposal Approval",
+      body: "Your project proposal is currently pending faculty review. Weekly progress submission is locked until your assigned faculty approves your proposal.",
+      cta: "View Proposal Status",
+    };
+  };
+
+  const proposalLockMeta = isFormLocked ? getProposalLockMessage() : null;
 
   const handleAddNextWeek = () => {
     const nextNum = allWeeks.length + 1;
@@ -497,12 +557,39 @@ function WeeklyProgress() {
 
 
         {/* =========================================================
+            PROPOSAL APPROVAL LOCK BANNER
+           ========================================================= */}
+        {proposalLockMeta && (
+          <div className="proposal-lock-banner" role="alert">
+            <div className="proposal-lock-left">
+              <div className="proposal-lock-icon">
+                <FaLock />
+              </div>
+              <div className="proposal-lock-text">
+                <h3>{proposalLockMeta.title}</h3>
+                <p>{proposalLockMeta.body}</p>
+                {proposalComments && (
+                  <p className="proposal-lock-comments">
+                    <strong>Faculty Remarks:</strong> {proposalComments}
+                  </p>
+                )}
+              </div>
+            </div>
+            <Link to="/student-portal/proposal" className="proposal-lock-action-btn">
+              {proposalLockMeta.cta}
+            </Link>
+          </div>
+        )}
+
+        {/* =========================================================
             SUBMISSION & UPDATE FORM
            ========================================================= */}
-        <div className="submission-form-section" ref={formRef}>
+        <div className={`submission-form-section${isFormLocked ? " form-locked" : ""}`} ref={formRef}>
           <div className="form-header-bar">
             <h2>
-              {isCurrentWeekApproved
+              {isFormLocked
+                ? "🔒 Weekly Progress Locked"
+                : isCurrentWeekApproved
                 ? `🔒 ${form.week} Approved`
                 : currentWeekRecord?.status === "Needs Improvement"
                 ? `✏️ Edit & Resubmit ${form.week} Progress`
@@ -511,7 +598,9 @@ function WeeklyProgress() {
                 : `📝 Submit ${form.week} Progress`}
             </h2>
             <span className="form-notice">
-              {isCurrentWeekApproved
+              {isFormLocked
+                ? "Weekly progress submission unlocks once your faculty approves your project proposal."
+                : isCurrentWeekApproved
                 ? `${form.week} has been approved by faculty and can no longer be edited.`
                 : currentWeekRecord?.status === "Needs Improvement"
                 ? `Faculty requested changes for ${form.week}. Review feedback below, revise your work, and resubmit.`
@@ -534,6 +623,10 @@ function WeeklyProgress() {
           )}
 
           <form onSubmit={handleSubmit} noValidate>
+            <fieldset
+              className="weekly-form-fieldset"
+              disabled={loading || !isProposalApproved || isCurrentWeekApproved || submitting}
+            >
             {/* Week & Project Title */}
             <div className="grid">
               <div className="weekly-field-group">
@@ -804,7 +897,11 @@ function WeeklyProgress() {
                 /* Case 3: No file selected yet */
                 <div
                   className="doc-dropzone"
-                  onClick={() => fileInputRef.current && fileInputRef.current.click()}
+                  onClick={() => {
+                    if (!loading && isProposalApproved && !isCurrentWeekApproved && !submitting) {
+                      fileInputRef.current && fileInputRef.current.click();
+                    }
+                  }}
                 >
                   <FaCloudUploadAlt className="dropzone-cloud-icon" />
                   <h4>Click or drag & drop to attach document / screenshot</h4>
@@ -814,7 +911,9 @@ function WeeklyProgress() {
                     className="browse-doc-btn"
                     onClick={(e) => {
                       e.stopPropagation();
-                      fileInputRef.current && fileInputRef.current.click();
+                      if (!loading && isProposalApproved && !isCurrentWeekApproved && !submitting) {
+                        fileInputRef.current && fileInputRef.current.click();
+                      }
                     }}
                   >
                     <FaUpload /> Browse Computer
@@ -822,6 +921,7 @@ function WeeklyProgress() {
                 </div>
               )}
             </div>
+            </fieldset>
 
             {/* Submit / Update / Resubmit Button */}
             <button
@@ -833,9 +933,13 @@ function WeeklyProgress() {
                   ? "update-mode"
                   : ""
               }`}
-              disabled={submitting || isCurrentWeekApproved}
+              disabled={loading || submitting || isCurrentWeekApproved || !isProposalApproved}
             >
-              {isCurrentWeekApproved
+              {loading
+                ? "Checking Proposal Status..."
+                : !isProposalApproved
+                ? "🔒 Proposal Approval Required to Submit"
+                : isCurrentWeekApproved
                 ? `${form.week} Already Approved`
                 : submitting
                 ? "Processing..."

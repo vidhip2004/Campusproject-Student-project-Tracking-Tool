@@ -68,7 +68,7 @@ function MarkManagement() {
       const data = await response.json();
 
       setStudents(data);
-
+      console.log("student marks data: " , data);
     } catch (err) {
 
       console.error("Error loading students:", err);

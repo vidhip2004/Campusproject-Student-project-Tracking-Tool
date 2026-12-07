@@ -1,5 +1,6 @@
 package com.campus.campus_backend.controller;
 
+import com.campus.campus_backend.dto.mentor.MentorAssignmentProjection;
 import com.campus.campus_backend.dto.mentor.MentorAssignmentRequestDTO;
 import com.campus.campus_backend.dto.mentor.MentorAssignmentResponseDTO;
 import com.campus.campus_backend.entity.Faculty;
@@ -39,6 +40,15 @@ public class MentorAssignmentController {
 
         return ResponseEntity.ok(
                 service.getAllAssignments()
+        );
+    }
+
+    @GetMapping("/students")
+    public ResponseEntity<List<MentorAssignmentProjection>>
+    getStudentMentorAssignments() {
+
+        return ResponseEntity.ok(
+                service.getStudentMentorAssignments()
         );
     }
 

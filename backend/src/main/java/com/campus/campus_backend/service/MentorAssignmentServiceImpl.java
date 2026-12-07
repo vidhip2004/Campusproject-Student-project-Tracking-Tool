@@ -1,5 +1,6 @@
 package com.campus.campus_backend.service;
 
+import com.campus.campus_backend.dto.mentor.MentorAssignmentProjection;
 import com.campus.campus_backend.dto.mentor.MentorAssignmentRequestDTO;
 import com.campus.campus_backend.dto.mentor.MentorAssignmentResponseDTO;
 import com.campus.campus_backend.entity.Faculty;
@@ -15,7 +16,9 @@ import com.campus.campus_backend.repository.SubmitProposalRepository;
 
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -58,12 +61,31 @@ public class MentorAssignmentServiceImpl
     @Override
     public List<MentorAssignmentResponseDTO>
     getAllAssignments() {
+        Map<Integer, MentorAssignmentProjection> studentByGroup = new HashMap<>();
+        List<MentorAssignmentProjection> projections = assignmentRepository.findStudentMentorAssignments();
+        if (projections != null) {
+            for (MentorAssignmentProjection projection : projections) {
+                if (projection != null && projection.getGroupNumber() != null) {
+                    studentByGroup.putIfAbsent(projection.getGroupNumber(), projection);
+                }
+            }
+        }
 
         return assignmentRepository
                 .findAll()
                 .stream()
-                .map(this::convertToResponse)
+                .map(assignment -> convertToResponse(
+                        assignment,
+                        assignment.getGroupNumber() != null
+                                ? studentByGroup.get(assignment.getGroupNumber())
+                                : null
+                ))
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<MentorAssignmentProjection> getStudentMentorAssignments() {
+        return assignmentRepository.findStudentMentorAssignments();
     }
 
 
@@ -391,10 +413,22 @@ public class MentorAssignmentServiceImpl
     convertToResponse(
             MentorAssignment assignment
     ) {
+        return convertToResponse(assignment, null);
+    }
+
+    private MentorAssignmentResponseDTO
+    convertToResponse(
+            MentorAssignment assignment,
+            MentorAssignmentProjection projection
+    ) {
 
         Student student = assignment.getStudent();
-        Integer studentId = (student != null) ? student.getId() : null;
-        String studentName = (student != null) ? student.getFullName() : null;
+        Integer studentId = (student != null && student.getId() != null)
+                ? student.getId()
+                : (projection != null ? projection.getStudentId() : null);
+        String studentName = (projection != null && projection.getFullName() != null && !projection.getFullName().isBlank())
+                ? projection.getFullName()
+                : (student != null ? student.getFullName() : null);
 
         return new MentorAssignmentResponseDTO(
 

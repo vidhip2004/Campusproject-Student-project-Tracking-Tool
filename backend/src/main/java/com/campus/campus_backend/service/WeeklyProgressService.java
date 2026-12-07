@@ -1,11 +1,14 @@
 package com.campus.campus_backend.service;
 
+import com.campus.campus_backend.dto.weekly.StudentWeeklyProgressGroupDTO;
 import com.campus.campus_backend.dto.weekly.WeeklyProgressRequestDTO;
 import com.campus.campus_backend.dto.weekly.WeeklyProgressResponseDTO;
+import com.campus.campus_backend.entity.ReviewProposal;
 import com.campus.campus_backend.entity.Student;
 import com.campus.campus_backend.entity.SubmitProposal;
 import com.campus.campus_backend.entity.WeeklyProgress;
 import com.campus.campus_backend.entity.WeeklyReview;
+import com.campus.campus_backend.repository.ReviewProposalRepository;
 import com.campus.campus_backend.repository.StudentRepository;
 import com.campus.campus_backend.repository.SubmitProposalRepository;
 import com.campus.campus_backend.repository.WeeklyProgressRepository;
@@ -16,8 +19,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -43,6 +49,9 @@ public class WeeklyProgressService {
     private SubmitProposalRepository submitProposalRepository;
 
     @Autowired(required = false)
+    private ReviewProposalRepository reviewProposalRepository;
+
+    @Autowired(required = false)
     private ProjectCompletionService projectCompletionService;
 
     // =====================================================
@@ -65,6 +74,9 @@ public class WeeklyProgressService {
                 .findById(requestDTO.getStudentId())
                 .orElseThrow(() ->
                         new ResponseStatusException(HttpStatus.NOT_FOUND, "Student with ID " + requestDTO.getStudentId() + " not found. Please log in again."));
+
+        // 1b. Proposal approval check: student cannot submit weekly progress until proposal is APPROVED
+        validateProposalApprovedForStudent(student);
 
         // 2. Week validation
         if (requestDTO.getWeek() == null ||
@@ -168,6 +180,15 @@ public class WeeklyProgressService {
             String nextPlan,
             org.springframework.web.multipart.MultipartFile file
     ) {
+        if (studentId == null || studentId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Student ID is missing. Please log out and log in again.");
+        }
+        Student student = studentRepository
+                .findById(studentId)
+                .orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Student with ID " + studentId + " not found. Please log in again."));
+        validateProposalApprovedForStudent(student);
+
         String storedFilePath = null;
         if (file != null && !file.isEmpty()) {
             storedFilePath = fileStorageService.storeFile(file, "weekly-progress", "pdf", "png", "jpg", "jpeg", "doc", "docx", "zip");
@@ -246,6 +267,118 @@ public class WeeklyProgressService {
                 .collect(Collectors.toList());
     }
 
+    public List<StudentWeeklyProgressGroupDTO> getGroupedProgressForFaculty(Long facultyId, String facultyName) {
+        if (facultyId == null && (facultyName == null || facultyName.trim().isEmpty())) {
+            return Collections.emptyList();
+        }
+
+        Set<Integer> assignedStudentIds = facultyAuthorizationService.getAssignedStudentIds(facultyId, facultyName);
+        if (assignedStudentIds == null || assignedStudentIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<WeeklyProgress> list = weeklyProgressRepository.findAll();
+        Map<Integer, List<WeeklyProgress>> groupedByStudent = new LinkedHashMap<>();
+        for (WeeklyProgress wp : list) {
+            if (wp.getStudent() == null || wp.getStudent().getId() == null) continue;
+            Integer stId = wp.getStudent().getId();
+            if (!assignedStudentIds.contains(stId)) continue;
+            groupedByStudent.computeIfAbsent(stId, k -> new ArrayList<>()).add(wp);
+        }
+
+        List<StudentWeeklyProgressGroupDTO> result = new ArrayList<>();
+        for (Map.Entry<Integer, List<WeeklyProgress>> entry : groupedByStudent.entrySet()) {
+            List<WeeklyProgress> studentEntries = entry.getValue().stream()
+                    .sorted((a, b) -> {
+                        int wA = extractWeekNumber(a.getWeek());
+                        int wB = extractWeekNumber(b.getWeek());
+                        if (wA != wB) return Integer.compare(wA, wB);
+                        return Integer.compare(
+                                a.getProgressId() != null ? a.getProgressId() : 0,
+                                b.getProgressId() != null ? b.getProgressId() : 0
+                        );
+                    })
+                    .collect(Collectors.toList());
+
+            Map<String, WeeklyProgressResponseDTO> reportsByWeek = new LinkedHashMap<>();
+            for (WeeklyProgress wp : studentEntries) {
+                WeeklyProgressResponseDTO dto = convertToResponse(wp);
+                String weekKey = (dto.getWeek() != null && !dto.getWeek().trim().isEmpty())
+                        ? dto.getWeek().trim()
+                        : "Week";
+                reportsByWeek.put(weekKey, dto);
+            }
+
+            if (reportsByWeek.isEmpty()) continue;
+
+            List<String> availableWeeks = new ArrayList<>(reportsByWeek.keySet());
+            String defaultWeek = availableWeeks.get(availableWeeks.size() - 1);
+            WeeklyProgressResponseDTO selectedReport = reportsByWeek.get(defaultWeek);
+
+            StudentWeeklyProgressGroupDTO group = new StudentWeeklyProgressGroupDTO();
+            group.setStudentId(entry.getKey());
+            group.setStudentName(selectedReport.getStudentName());
+            group.setProjectTitle(selectedReport.getProjectTitle());
+            group.setAvailableWeeks(availableWeeks);
+            group.setDefaultWeek(defaultWeek);
+            group.setSelectedReport(selectedReport);
+            group.setReportsByWeek(reportsByWeek);
+            result.add(group);
+        }
+
+        result.sort((a, b) -> {
+            WeeklyProgressResponseDTO repA = a.getSelectedReport();
+            WeeklyProgressResponseDTO repB = b.getSelectedReport();
+            int wA = extractWeekNumber(repA != null ? repA.getWeek() : null);
+            int wB = extractWeekNumber(repB != null ? repB.getWeek() : null);
+            if (wA != wB) return Integer.compare(wB, wA);
+            int idA = repA != null && repA.getProgressId() != null ? repA.getProgressId() : 0;
+            int idB = repB != null && repB.getProgressId() != null ? repB.getProgressId() : 0;
+            return Integer.compare(idB, idA);
+        });
+
+        return result;
+    }
+
+    public WeeklyProgressResponseDTO getStudentProgressByWeekForFaculty(
+            Integer studentId,
+            String week,
+            Long facultyId,
+            String facultyName
+    ) {
+        if (studentId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Student ID is required.");
+        }
+        if (facultyId == null && (facultyName == null || facultyName.trim().isEmpty())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Faculty authentication is required.");
+        }
+        facultyAuthorizationService.validateFacultyAccessToStudent(studentId, facultyId, facultyName);
+
+        if (week == null || week.trim().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Week is required.");
+        }
+
+        String targetWeek = week.trim();
+        int targetWeekNum = extractWeekNumber(targetWeek);
+        List<WeeklyProgress> studentReports = weeklyProgressRepository.findByStudentId(studentId);
+        WeeklyProgress matched = studentReports.stream()
+                .filter(wp -> wp.getWeek() != null && (
+                        wp.getWeek().trim().equalsIgnoreCase(targetWeek)
+                        || (targetWeekNum < 999 && extractWeekNumber(wp.getWeek()) == targetWeekNum)
+                ))
+                .sorted((a, b) -> Integer.compare(
+                        a.getProgressId() != null ? a.getProgressId() : 0,
+                        b.getProgressId() != null ? b.getProgressId() : 0
+                ))
+                .reduce((first, second) -> second)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Weekly progress not found for student and selected week."
+                ));
+
+        return convertToResponse(matched);
+    }
+
     // =====================================================
     // FACULTY - UPDATE WEEKLY PROGRESS STATUS (WITH AUTHORIZATION)
     // =====================================================
@@ -319,11 +452,10 @@ public class WeeklyProgressService {
                 || "Project".equalsIgnoreCase(resolvedProjectTitle.trim()))
                 && progress.getStudent() != null
                 && submitProposalRepository != null) {
-            resolvedProjectTitle = submitProposalRepository
-                    .findFirstByStudentIdOrderByProposalIdDesc(progress.getStudent().getId())
-                    .map(SubmitProposal::getProjectTitle)
-                    .filter(title -> title != null && !title.trim().isEmpty())
-                    .orElse(resolvedProjectTitle);
+            SubmitProposal proposal = resolveProposalForStudent(progress.getStudent());
+            if (proposal != null && proposal.getProjectTitle() != null && !proposal.getProjectTitle().trim().isEmpty()) {
+                resolvedProjectTitle = proposal.getProjectTitle();
+            }
         }
         response.setProjectTitle(resolvedProjectTitle);
         response.setProgressTitle(progress.getProgressTitle());
@@ -383,5 +515,74 @@ public class WeeklyProgressService {
             return reviewStatus;
         }
         return progressStatus;
+    }
+
+    private SubmitProposal resolveProposalForStudent(Student student) {
+        if (student == null || submitProposalRepository == null) {
+            return null;
+        }
+        SubmitProposal proposal = null;
+        if (student.getId() != null) {
+            proposal = submitProposalRepository
+                    .findFirstByStudentIdOrderByProposalIdDesc(student.getId())
+                    .orElse(null);
+        }
+        if (proposal == null) {
+            proposal = submitProposalRepository.findByStudent(student).orElse(null);
+        }
+        if (proposal == null && student.getEnrollmentNo() != null && !student.getEnrollmentNo().trim().isEmpty()) {
+            String enroll = student.getEnrollmentNo().trim();
+            proposal = submitProposalRepository
+                    .findFirstByMember2EnrollmentOrderByProposalIdDesc(enroll)
+                    .orElseGet(() -> submitProposalRepository
+                            .findFirstByMember3EnrollmentOrderByProposalIdDesc(enroll)
+                            .orElse(null));
+        }
+        return proposal;
+    }
+
+    private void validateProposalApprovedForStudent(Student student) {
+        if (submitProposalRepository == null) {
+            return;
+        }
+        SubmitProposal proposal = resolveProposalForStudent(student);
+        if (proposal == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You must submit your project proposal and get it approved by your faculty before submitting weekly progress."
+            );
+        }
+
+        String effectiveStatus = proposal.getStatus();
+        if (reviewProposalRepository != null && proposal.getProposalId() != null) {
+            String reviewStatus = reviewProposalRepository.findByProposalId(proposal.getProposalId())
+                    .map(ReviewProposal::getStatus)
+                    .filter(s -> s != null && !s.trim().isEmpty())
+                    .orElse(null);
+            if (reviewStatus != null) {
+                effectiveStatus = reviewStatus;
+            }
+        }
+
+        String normalized = effectiveStatus == null ? "" : effectiveStatus.trim().toUpperCase();
+        if ("APPROVED".equals(normalized)) {
+            return;
+        }
+        if ("CHANGES_REQUESTED".equals(normalized)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Your project proposal requires changes. Please update your proposal and wait for faculty approval before submitting weekly progress."
+            );
+        }
+        if ("REJECTED".equals(normalized)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Your project proposal was rejected. Weekly progress cannot be submitted until a proposal is approved by your faculty."
+            );
+        }
+        throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "Your project proposal has not been approved by your faculty yet. Weekly progress can only be submitted after proposal approval."
+        );
     }
 }

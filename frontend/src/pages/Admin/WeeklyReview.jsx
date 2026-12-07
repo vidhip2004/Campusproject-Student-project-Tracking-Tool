@@ -43,8 +43,7 @@ const getWeeklyStatusMeta = (itemOrStatus) => {
 function WeeklyReview() {
   const [weeklyData, setWeeklyData] = useState([]);
   const [search, setSearch] = useState("");
-  const [selectedWeekFilter, setSelectedWeekFilter] = useState("");
-  const [selectedStatusFilter, setSelectedStatusFilter] = useState("");
+  const [selectedWeekByStudent, setSelectedWeekByStudent] = useState({});
   const [selectedItem, setSelectedItem] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -95,20 +94,70 @@ function WeeklyReview() {
     };
   }, [loadWeeklyProgress]);
 
-  const availableWeeks = useMemo(() => {
-    const extractNum = (wk) => {
-      if (!wk) return 999;
-      const d = String(wk).replace(/\D+/g, "");
-      return d ? parseInt(d, 10) : 999;
-    };
-    const set = new Set(["Week 1", "Week 2", "Week 3", "Week 4", "Week 5", "Week 6"]);
+  const getWeekNumber = (week) => {
+    const digits = String(week || "").match(/\d+/);
+    return digits ? Number(digits[0]) : -1;
+  };
+
+  const groupedStudents = useMemo(() => {
+    const groups = new Map();
+
     weeklyData.forEach((item) => {
-      if (item.week && item.week.trim()) {
-        set.add(item.week.trim());
+      const studentKey =
+        item.studentId ??
+        item.enrollmentNo ??
+        item.studentName ??
+        "unknown-student";
+
+      if (!groups.has(String(studentKey))) {
+        groups.set(String(studentKey), {
+          key: String(studentKey),
+          items: [],
+        });
       }
+
+      groups.get(String(studentKey)).items.push(item);
     });
-    return Array.from(set).sort((a, b) => extractNum(a) - extractNum(b));
+
+    return Array.from(groups.values()).map((group) => {
+      const sortedItems = [...group.items].sort(
+        (a, b) => getWeekNumber(b.week) - getWeekNumber(a.week)
+      );
+      const weeks = [...new Set(
+        group.items
+          .map((item) => String(item.week || "").trim())
+          .filter(Boolean)
+      )].sort((a, b) => getWeekNumber(a) - getWeekNumber(b));
+
+      return {
+        ...group,
+        items: sortedItems,
+        weeks,
+        latestItem: sortedItems[0],
+      };
+    });
   }, [weeklyData]);
+
+  useEffect(() => {
+    setSelectedWeekByStudent((current) => {
+      const next = { ...current };
+
+      groupedStudents.forEach((group) => {
+        const selectedStillExists = group.weeks.includes(next[group.key]);
+        if (!selectedStillExists) {
+          next[group.key] = group.latestItem?.week || group.weeks[0] || "";
+        }
+      });
+
+      Object.keys(next).forEach((key) => {
+        if (!groupedStudents.some((group) => group.key === key)) {
+          delete next[key];
+        }
+      });
+
+      return next;
+    });
+  }, [groupedStudents]);
 
   const stats = useMemo(() => {
     const total = weeklyData.length;
@@ -122,29 +171,38 @@ function WeeklyReview() {
     return { total, approved, needsImprovement, pending };
   }, [weeklyData]);
 
-  const filteredData = useMemo(() => {
-    return weeklyData.filter((item) => {
-      const q = search.trim().toLowerCase();
-      const projectName = (item.projectName || item.projectTitle || "").toLowerCase();
-      const matchesSearch =
-        !q ||
-        (item.studentName || "").toLowerCase().includes(q) ||
-        projectName.includes(q) ||
-        (item.guideName || "").toLowerCase().includes(q) ||
-        (item.enrollmentNo || "").toLowerCase().includes(q);
+  const filteredStudents = useMemo(() => {
+    const q = search.trim().toLowerCase();
 
-      const matchesWeek =
-        !selectedWeekFilter ||
-        (item.week || "").trim().toLowerCase() === selectedWeekFilter.toLowerCase();
+    return groupedStudents.filter((group) =>
+      group.items.some((item) => {
+        const projectName = (item.projectName || item.projectTitle || "").toLowerCase();
+        return (
+          !q ||
+          (item.studentName || "").toLowerCase().includes(q) ||
+          projectName.includes(q) ||
+          (item.guideName || "").toLowerCase().includes(q) ||
+          (item.enrollmentNo || "").toLowerCase().includes(q)
+        );
+      })
+    );
+  }, [groupedStudents, search]);
 
-      const statusMeta = getWeeklyStatusMeta(item);
-      const matchesStatus =
-        !selectedStatusFilter ||
-        statusMeta.key.toLowerCase() === selectedStatusFilter.toLowerCase();
+  const handleWeekChange = (studentKey, week) => {
+    setSelectedWeekByStudent((current) => ({
+      ...current,
+      [studentKey]: week,
+    }));
+  };
 
-      return matchesSearch && matchesWeek && matchesStatus;
-    });
-  }, [weeklyData, search, selectedWeekFilter, selectedStatusFilter]);
+  const getSelectedWeekItem = (group) => {
+    const selectedWeek = selectedWeekByStudent[group.key];
+    return (
+      group.items.find(
+        (item) => String(item.week || "").trim() === String(selectedWeek || "").trim()
+      ) || group.latestItem
+    );
+  };
 
   return (
     <div className="weekly-page admin-weekly-page">
@@ -172,30 +230,6 @@ function WeeklyReview() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-
-        <select
-          aria-label="Filter by week"
-          value={selectedWeekFilter}
-          onChange={(e) => setSelectedWeekFilter(e.target.value)}
-        >
-          <option value="">All Weeks</option>
-          {availableWeeks.map((wk) => (
-            <option key={wk} value={wk}>
-              {wk}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filter by status"
-          value={selectedStatusFilter}
-          onChange={(e) => setSelectedStatusFilter(e.target.value)}
-        >
-          <option value="">All Statuses</option>
-          <option value="Submitted">Submitted</option>
-          <option value="Approved">Approved</option>
-          <option value="Needs Improvement">Changes Requested</option>
-        </select>
       </div>
 
       {error && <div className="error-message">{error}</div>}
@@ -207,14 +241,14 @@ function WeeklyReview() {
         </div>
       )}
 
-      {!loading && filteredData.length === 0 && (
+      {!loading && filteredStudents.length === 0 && (
         <div className="no-data">
           <h3>No Weekly Progress Found</h3>
           <p>No weekly progress submissions match the current filters.</p>
         </div>
       )}
 
-      {!loading && filteredData.length > 0 && (
+      {!loading && filteredStudents.length > 0 && (
         <div
           className="admin-weekly-table-container"
           tabIndex={0}
@@ -226,24 +260,37 @@ function WeeklyReview() {
               <tr>
                 <th>Project Name</th>
                 <th>Student Name</th>
-                <th>Week Number</th>
+                <th>Select Week</th>
                 <th>Status</th>
                 <th>Action</th>
               </tr>
             </thead>
             <tbody>
-              {filteredData.map((item) => {
-                const projectName = item.projectName || item.projectTitle || "Untitled Project";
-                const studentName = item.studentName || `Student ${item.studentId || ""}`;
-                const weekNumber = item.week || "Week";
+              {filteredStudents.map((group) => {
+                const item = getSelectedWeekItem(group);
+                const projectName =
+                  item?.projectName || item?.projectTitle || "Untitled Project";
+                const studentName =
+                  item?.studentName || `Student ${item?.studentId || ""}`;
                 const statusMeta = getWeeklyStatusMeta(item);
 
                 return (
-                  <tr key={item.progressId || `${item.studentId}-${weekNumber}`}>
+                  <tr key={group.key}>
                     <td className="admin-weekly-project-cell">{projectName}</td>
                     <td>{studentName}</td>
                     <td>
-                      <span className="admin-week-pill">{weekNumber}</span>
+                      <select
+                        className="admin-week-select"
+                        aria-label={`Select week for ${studentName}`}
+                        value={item?.week || ""}
+                        onChange={(e) => handleWeekChange(group.key, e.target.value)}
+                      >
+                        {group.weeks.map((week) => (
+                          <option key={week} value={week}>
+                            {week}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td>
                       <span className={statusMeta.className}>
@@ -255,6 +302,7 @@ function WeeklyReview() {
                         type="button"
                         className="admin-view-btn"
                         onClick={() => setSelectedItem(item)}
+                        disabled={!item}
                       >
                         View
                       </button>

@@ -131,7 +131,7 @@
 
 .mentor-table table {
     width: 100%;
-    min-width: 1050px;
+    min-width: 1120px;
 
     border-collapse: collapse;
 }
@@ -181,6 +181,11 @@
 
 .mentor-table tbody tr:hover {
     background: #f8fbff;
+}
+
+.mentor-table .student-name-cell {
+    font-weight: 500;
+    color: #173b63;
 }
 
 /* =========================================

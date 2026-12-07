@@ -390,14 +390,22 @@ public class SubmitProposalService {
         }
 
         responseDTO.setGuideName(guideName != null && !guideName.trim().isEmpty() ? guideName : "Not Assigned");
-        responseDTO.setStatus(proposal.getStatus() != null ? proposal.getStatus() : "Submitted");
 
+        String effectiveStatus = proposal.getStatus();
         String comments = proposal.getComments();
-        if ((comments == null || comments.trim().isEmpty()) && proposal.getProposalId() != null) {
-            comments = reviewProposalRepository.findByProposalId(proposal.getProposalId())
-                    .map(ReviewProposal::getComments)
-                    .orElse(null);
+        if (proposal.getProposalId() != null) {
+            var reviewOpt = reviewProposalRepository.findByProposalId(proposal.getProposalId());
+            if (reviewOpt.isPresent()) {
+                ReviewProposal rp = reviewOpt.get();
+                if (rp.getStatus() != null && !rp.getStatus().trim().isEmpty()) {
+                    effectiveStatus = rp.getStatus();
+                }
+                if ((comments == null || comments.trim().isEmpty()) && rp.getComments() != null) {
+                    comments = rp.getComments();
+                }
+            }
         }
+        responseDTO.setStatus(effectiveStatus != null ? effectiveStatus : "Submitted");
         responseDTO.setComments(comments);
 
         return responseDTO;
